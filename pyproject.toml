@@ -7,7 +7,9 @@ authors = [
     { name = "Jim Lancaster", email = "40281233+zoltan57@users.noreply.github.com" }
 ]
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+    "shapely>=2.2.0",
+]
 
 [project.scripts]
 penroseparquetry = "penroseparquetry:main"
