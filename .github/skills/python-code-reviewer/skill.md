@@ -1,0 +1,50 @@
+---
+name: python-code-reviewer
+description: Perform an evidence-based architecture and code review for this Python Penrose parquetry generator project.
+---
+
+# Python Code Reviewer
+
+Review this repository with concrete, file-based evidence and practical recommendations.
+
+## When to Use
+
+- Reviewing architecture, correctness, and maintainability.
+- Auditing geometry generation, CLI/config contracts, and SVG output flows.
+- Evaluating readiness for future UI integration.
+
+## Technical Scope
+
+- Python 3.12+
+- `shapely` geometry operations
+- CLI/config handling (`run_parquetry.py`, `parquetry.cfg`)
+- Core generation and SVG writing modules (`parquetry.py`, `penrose.py`, `p1_tiling.py`)
+- Package entry points under `src/penroseparquetry/`
+
+## Review Workflow
+
+1. Map repository layout, entry points, and dependency manifests.
+2. Read active `.github/instructions/*.instructions.md` files first.
+3. Inspect representative core modules and runner scripts.
+4. Compare implementation with current project goals in `Penrose Project.md`.
+5. Run available verification commands and report exact outcomes.
+6. Produce findings with concrete path/line evidence and clear fix recommendations.
+7. Validate recommendations against all affected call sites before finalizing.
+
+## Deterministic Checks
+
+Always include explicit pass/fail checks for:
+
+1. Input validation for shape dimensions, borders, and color handling.
+2. Deterministic output behavior for fixed inputs.
+3. Geometry safety (`Polygon` validity handling and empty/intersection filtering).
+4. Output contract consistency (expected SVG outputs and naming).
+5. Layering readiness for planned UI work (UI should call core logic, not duplicate it).
+
+## Output Report
+
+Write reports to:
+
+- `docs/reviews/<YYYY-MM-DD>-code-review.md`
+
+Use the existing 10-section architecture/code review template structure, with findings grouped by severity and each finding backed by file/line evidence.

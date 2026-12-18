@@ -1,0 +1,30 @@
+name: Quality Gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the commit under test
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        run: |
+          curl -LsSf https://astral.sh/uv/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Install dependencies from the lockfile
+        run: uv sync --locked
+
+      - name: Compile Python sources
+        run: uv run python -m compileall src run_parquetry.py run_layout.py run_shape_test.py parquetry.py penrose.py p1_tiling.py
+
+      - name: SVG generation smoke test
+        run: |
+          uv run python run_parquetry.py --out-dir ci_smoke --prefix smoke --shape rectangle --width 120 --height 120 --units mm --tiling-family P1 --p1-segment-length 25 --no-borders
+          test -s ci_smoke/smoke_borders_and_cnc.svg
+          test -s ci_smoke/smoke_tiles_bleed.svg
+          test -s ci_smoke/smoke_combined_preview.svg
