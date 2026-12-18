@@ -54,7 +54,7 @@ Each successful run writes:
 - Requirements: [docs/requirements.md](./docs/requirements.md)
 - Architecture: [docs/architecture.md](./docs/architecture.md)
 - CLI + config contract: [docs/cli_and_config.md](./docs/cli_and_config.md)
-- Product goals: [Penrose Project.md](./Penrose%20Project.md)
+- Design intent + references: [docs/design_intent_and_references.md](./docs/design_intent_and_references.md)
 
 ## Notes
 

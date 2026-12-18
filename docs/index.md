@@ -7,6 +7,7 @@ This directory is the active project documentation baseline for `penroseparquetr
 1. [Requirements](requirements.md)
 2. [Architecture](architecture.md)
 3. [CLI and Configuration Contract](cli_and_config.md)
+4. [Design Intent and References](design_intent_and_references.md)
 
 ## Current scope
 
