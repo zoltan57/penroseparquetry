@@ -24,9 +24,6 @@ Current runtime is CLI-first:
   - P1 tile patch generation by segment length and matching rules, including rotation
 - `src/penroseparquetry/cli.py`
   - user-facing CLI boundary and config handling
-- root example scripts (`run_layout.py`, `run_shape_test.py`, `veneer-proto.py`)
-  - use package modules directly
-
 ## Boundary rules
 
 1. Core geometry modules must not depend on UI frameworks.

@@ -20,7 +20,7 @@ jobs:
         run: uv sync --locked
 
       - name: Compile Python sources
-        run: uv run python -m compileall src run_layout.py run_shape_test.py veneer-proto.py
+        run: uv run python -m compileall src
 
       - name: Characterization tests
         run: uv run python -m unittest discover -s tests -v
