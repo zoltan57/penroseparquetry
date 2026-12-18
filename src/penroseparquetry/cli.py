@@ -1,5 +1,6 @@
 import argparse
 import configparser
+import re
 from pathlib import Path
 from typing import Any
 
@@ -7,6 +8,8 @@ from .layout import (
     BorderBand,
     LayoutSpec,
     build_layout,
+    default_min_edge,
+    resolve_min_tile_edge,
     write_border_and_cnc_svg,
     write_combined_preview_svg,
     write_tiles_bleed_svg,
@@ -31,6 +34,46 @@ def _parse_opt_float(val: str | None) -> float | None:
     if val is None or val.strip() == "":
         return None
     return float(val.strip())
+
+
+def resolve_filename_prefix(
+    template: str, values: dict[str, Any], spec: LayoutSpec
+) -> str:
+    """Expand requested configuration values into a portable filename prefix."""
+    macros = {key: value for key, value in values.items() if key not in ("prefix", "borders")}
+    macros.update(
+        width=spec.width,
+        height=spec.height,
+        bleed=spec.bleed_margin,
+        min_tile_edge=(
+            spec.min_tile_edge if spec.min_tile_edge is not None else default_min_edge(spec.units)
+        ),
+    )
+    for index in range(3):
+        if index < len(spec.borders):
+            band = spec.borders[index]
+            thickness = str(band.thickness).removesuffix(".0")
+            macros[f"border_{index + 1}"] = f"{thickness}:{band.color}"
+        else:
+            macros[f"border_{index + 1}"] = ""
+
+    def expand(match: re.Match[str]) -> str:
+        name = match.group(1)
+        if name not in macros:
+            raise ValueError(f"Unknown filename prefix macro: [{name}]")
+        raw_value = macros[name]
+        value = str(raw_value).removesuffix(".0") if isinstance(raw_value, float) else str(raw_value)
+        return re.sub(r'[<>:"/\\|?*\[\]\x00-\x1f]', "_", value)
+
+    if re.search(r'[<>:"/\\|?*\x00-\x1f]', template):
+        raise ValueError("Filename prefix cannot contain path separators or invalid filename characters")
+    remaining = re.sub(r"\[[a-zA-Z_][a-zA-Z_0-9]*\]", "", template)
+    if "[" in remaining or "]" in remaining:
+        raise ValueError("Invalid filename prefix macro; use [parameter_name]")
+    prefix = re.sub(r"\[([a-zA-Z_][a-zA-Z_0-9]*)\]", expand, template)
+    if not prefix or not prefix.strip():
+        raise ValueError("Filename prefix cannot be empty after expanding macros")
+    return prefix
 
 
 def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
@@ -223,7 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--prefix",
         default=argparse.SUPPRESS,
-        help="Filename prefix (defaults to shape followed by width)",
+        help="Filename prefix with optional [parameter] macros (defaults to shape and width)",
     )
     return parser
 
@@ -271,7 +314,7 @@ def main() -> None:
 
     for key, val in vars(args).items():
         if key != "config" and key != "no_borders":
-            merged[key] = val
+            merged["borders" if key == "border" else key] = val
 
     units = merged["units"]
     width = float(merged["width"])
@@ -315,17 +358,17 @@ def main() -> None:
         },
     )
 
+    out_dir = Path(merged["out_dir"])
     try:
+        prefix = resolve_filename_prefix(
+            str(merged["prefix"]) if merged["prefix"] is not None else "[shape][width]",
+            merged,
+            spec,
+        )
         result = build_layout(spec)
     except ValueError as exc:
         parser.error(str(exc))
 
-    out_dir = Path(merged["out_dir"])
-    prefix = (
-        str(merged["prefix"])
-        if merged["prefix"] is not None
-        else f"{spec.shape_kind}{str(spec.width).removesuffix('.0')}"
-    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     borders_path = out_dir / f"{prefix}_borders_and_cnc.svg"
@@ -342,8 +385,9 @@ def main() -> None:
     print(f"  - {preview_path.name}")
     print(
         f"Family: {spec.tiling_family}, "
-        f"resolved edge: {result.effective_tile_edge:.3f}{units}, "
-        f"ngen: {result.effective_ngen}"
+        f"resolved edge: {result.effective_tile_edge:.3f}{units} "
+        f"(minimum: {resolve_min_tile_edge(spec):.3f}{units}), "
+        f"ngen: {result.effective_ngen} (requested: {spec.ngen})"
     )
     print(
         f"Tiles: {len(result.tiles)} total "

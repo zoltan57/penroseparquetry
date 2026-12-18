@@ -164,6 +164,109 @@ class CliCharacterizationTests(unittest.TestCase):
                 root = ElementTree.parse(directory / f"oval120_{suffix}.svg").getroot()
                 self.assertEqual(root.tag, f"{SVG}svg")
 
+    def test_filename_macros_use_requested_values_and_cli_overrides(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            config = directory / "macros.cfg"
+            config.write_text(
+                "[layout]\ntiling_family = P1\nshape = rectangle\nwidth = 80\n"
+                "height =\nngen = 20\nseed = sun\n"
+                "[output]\nprefix = [tiling_family]x[ngen]_[shape][width]x[height]_[seed]_[units]\n",
+                encoding="utf-8",
+            )
+            args = [
+                executable, "--config", str(config), "--width", "120",
+                "--no-borders", "--out-dir", str(directory),
+            ]
+            result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            prefix = "P1x20_rectangle120x120_sun_mm"
+            for suffix in ("borders_and_cnc", "tiles_bleed", "combined_preview"):
+                root = ElementTree.parse(directory / f"{prefix}_{suffix}.svg").getroot()
+                self.assertEqual(root.tag, f"{SVG}svg")
+            self.assertIn("resolved edge: 25.000mm (minimum: 25.000mm)", result.stdout)
+            self.assertIn("ngen: 3 (requested: 20)", result.stdout)
+
+            result = subprocess.run(
+                [*args, "--ngen", "0"],
+                cwd=directory, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("resolved edge: 143.859mm (minimum: 25.000mm)", result.stdout)
+            self.assertIn("ngen: 0 (requested: 0)", result.stdout)
+
+            result = subprocess.run(
+                [*args, "--prefix", "custom_[shape]_[width]"],
+                cwd=directory, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((directory / "custom_rectangle_120_tiles_bleed.svg").exists())
+            result = subprocess.run(
+                [*args, "--prefix", "[out_dir]", "--out-dir", "out.0"],
+                cwd=directory, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((directory / "out.0" / "out.0_tiles_bleed.svg").exists())
+
+    def test_filename_macros_support_borders_colors_and_defaults(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            config = directory / "macros.cfg"
+            config.write_text(
+                "[layout]\ntiling_family = P2\nwidth = 100\n"
+                "[borders]\nborder_1 = 5:#003300\n"
+                "[p2]\nkite_color = #330066\n"
+                "[output]\nprefix = [border_1]_[kite_color]_[min_tile_edge]_[bleed]\n",
+                encoding="utf-8",
+            )
+            args = [executable, "--config", str(config), "--out-dir", str(directory)]
+            result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((directory / "5_#003300_#330066_25_10_tiles_bleed.svg").exists())
+            result = subprocess.run(
+                [*args, "--no-borders"], cwd=directory, capture_output=True, text=True, timeout=60
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((directory / "_#330066_25_10_tiles_bleed.svg").exists())
+            result = subprocess.run(
+                [*args, "--border", "7:#663300"],
+                cwd=directory, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((directory / "7_#663300_#330066_25_10_tiles_bleed.svg").exists())
+            root = ElementTree.parse(
+                directory / "7_#663300_#330066_25_10_borders_and_cnc.svg"
+            ).getroot()
+            border = root.find(f".//{SVG}path[@id='border_1']")
+            self.assertIsNotNone(border)
+            self.assertEqual(border.get("fill"), "#663300")
+
+    def test_invalid_filename_templates_fail_without_writing_files(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            for template in ("[unknown]", "[shape", "../escape", "[prefix]"):
+                with self.subTest(template=template):
+                    result = subprocess.run(
+                        [
+                            executable, "--tiling-family", "P1", "--width", "100",
+                            "--no-borders", "--prefix", template, "--out-dir", str(directory / "output"),
+                        ],
+                        cwd=directory, capture_output=True, text=True, timeout=60,
+                    )
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn("prefix", result.stderr.lower())
+                    self.assertNotIn("Traceback", result.stderr)
+            self.assertFalse(list(directory.rglob("*.svg")))
+
     def test_removed_sizing_config_is_not_silently_ignored(self):
         executable = str(Path(sysconfig.get_path("scripts")) / (
             "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"

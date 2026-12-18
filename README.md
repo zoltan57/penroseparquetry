@@ -44,8 +44,10 @@ is omitted, it defaults to width; specify both dimensions for a non-circular ova
 ## Outputs
 
 By default, the prefix is the shape followed by its width (for example,
-`oval406.4`). Set `--prefix` or the config `prefix` to override it. Each successful
-run writes:
+`oval406.4`) when no prefix is configured. Set `--prefix` or the config `prefix`
+to a template such as `[tiling_family]x[ngen]_[shape][width]x[height]`; see the
+[CLI contract](./docs/cli_and_config.md#output-contract) for available macros.
+Each successful run writes:
 
 1. `<prefix>_borders_and_cnc.svg`
 2. `<prefix>_tiles_bleed.svg`

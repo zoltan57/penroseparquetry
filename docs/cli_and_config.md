@@ -26,9 +26,12 @@ installing the project, run `uv run penroseparquetry` instead.
 reached, increasing `ngen` does not further refine the layout. P1 uses φ²
 decomposition steps, P2 uses φ steps, and P3 uses its own deflation steps.
 For P2, the reported edge is the shorter side of each kite or dart; its longer
-side is φ times that length. The summary reports the actual edge and generation
-count. Height defaults to width when omitted, so an oval requires unequal width
-and height to appear non-circular.
+side is φ times that length. The summary reports the actual edge alongside the
+configured minimum, and the actual generation count alongside the requested
+count. The minimum is a floor, not a value that changes during generation;
+the actual edge can be larger when the requested generations are insufficient
+to reach it. Height defaults to width when omitted, so an oval requires unequal
+width and height to appear non-circular.
 
 The former `tile_edge`, P1 `segment_length`, `scale_with_shape`, and
 `shape_edge_divisor` config settings and their CLI flags have been removed.
@@ -39,6 +42,27 @@ nonblank legacy settings are rejected rather than ignored.
 
 The default prefix is the shape immediately followed by the width, such as
 `oval406.4`. An explicit `--prefix` or nonblank config `prefix` overrides it.
+Both accept macros in square brackets, using configuration parameter names:
+
+```ini
+[output]
+prefix = [tiling_family]x[ngen]_[shape][width]x[height]
+```
+
+For example, `P1x6_rectangle914x610` is followed by the output suffix below.
+Do not include `*.svg` in the prefix: the suffix and extension are automatic.
+Macros use requested settings after CLI overrides, not the generator's effective
+generation count or tile edge. Defaults are resolved, including height, bleed,
+and minimum edge. Supported names are layout options (`shape`, `width`, `height`,
+`units`, `bleed`, `ngen`, `min_tile_edge`, `seed`, `rotate`, `tiling_family`),
+`border_1` through `border_3`, color options in the family sections, and
+`out_dir`. Border macros use the selected bands in order and are blank for
+absent bands. Filename-invalid characters in macro values become underscores;
+for example, `5:#003300` becomes `5_#003300`. Literal path separators and
+invalid filename characters, malformed macros, and unknown names are errors.
+`prefix` cannot reference itself. A CLI `--prefix` replaces the configured
+template, and an empty config prefix retains the default.
+
 Each successful run writes:
 
 1. `<prefix>_borders_and_cnc.svg`
@@ -48,8 +72,8 @@ Each successful run writes:
 and prints a summary including:
 
 - family
-- resolved edge length
-- generation/layer count
+- resolved edge length and configured minimum
+- actual and requested generation/layer counts
 - interior/overlap tile counts
 
 P1 starts with a centered star (`star`) or pentagon (`sun`) and uses labelled
