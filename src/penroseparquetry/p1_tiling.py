@@ -22,30 +22,29 @@ _CHILD_COUNTS = {
 }
 
 
-def generate_p1_by_segment(
-    segment_length: float,
+def generate_p1(
+    min_edge: float,
     target_radius: float,
+    ngen: int,
     seed_kind: str = "star",
-    min_segment_length: float | None = None,
     rotation_deg: float = 0.0,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P1 tiles covering a disk centered at the origin.
 
     The returned generation count is the number of phi-squared decomposition
-    steps. Polygon coordinates are rounded on a grid of 1e-9 times the tile edge.
+    steps, capped when the minimum edge is reached. Polygon coordinates are
+    rounded on a grid of 1e-9 times the tile edge.
     """
-    if not math.isfinite(segment_length) or segment_length <= 0:
-        raise ValueError("segment_length must be finite and positive")
-    if min_segment_length is not None and (
-        not math.isfinite(min_segment_length) or min_segment_length <= 0
-    ):
-        raise ValueError("min_segment_length must be finite and positive")
+    if not math.isfinite(min_edge) or min_edge <= 0:
+        raise ValueError("min_tile_edge must be finite and positive")
     if not math.isfinite(target_radius) or target_radius <= 0:
         raise ValueError("target_radius must be finite and positive")
     if not math.isfinite(rotation_deg):
         raise ValueError("rotation_deg must be finite")
+    if not isinstance(ngen, int) or ngen < 0:
+        raise ValueError("ngen must be a non-negative integer")
 
-    side = max(segment_length, min_segment_length) if min_segment_length is not None else segment_length
+    side = min_edge
     grid = side * 1e-9
     if grid == 0 or not math.isfinite(side * side):
         raise ValueError("P1 tile edge is outside the supported numeric range")
@@ -59,6 +58,7 @@ def generate_p1_by_segment(
         raise ValueError("target_radius is outside the supported numeric range")
     target = Point(0, 0).buffer(radius, quad_segs=quad_segments)
     generations = 0
+    scaled_to_target = False
 
     while True:
         polygons = [
@@ -80,11 +80,30 @@ def generate_p1_by_segment(
         if target.difference(coverage).area <= side * side * 1e-8:
             return [(tile.tile_type, poly) for tile, poly in zip(tiles, polygons)], side, generations
 
+        if generations == ngen:
+            if scaled_to_target or not coverage.covers(Point(0, 0)):
+                raise ValueError("P1 decomposition could not cover the requested region")
+            inradius = coverage.boundary.distance(Point(0, 0))
+            if inradius <= 0:
+                raise ValueError("P1 decomposition has no covered area around the origin")
+            factor = radius / inradius * (1 + 1e-8)
+            scaled_side = side * factor
+            if not math.isfinite(factor) or not math.isfinite(scaled_side * scaled_side):
+                raise ValueError("P1 layout is outside the supported numeric range")
+            side = scaled_side
+            grid = side * 1e-9
+            tiles = tuple(
+                MarkedTile(tile.tile_type, tuple(vertex * factor for vertex in tile.vertices), tile.edge_labels)
+                for tile in tiles
+            )
+            scaled_to_target = True
+            continue
+
         child_count = sum(_CHILD_COUNTS[tile.tile_type] for tile in tiles)
         if child_count > _MAX_TILES:
             raise ValueError(
-                f"P1 coverage requires more than {_MAX_TILES} tiles; "
-                "increase the tile edge or reduce the layout size"
+                f"P1 requested generations require more than {_MAX_TILES} tiles; "
+                "increase min_tile_edge, reduce ngen, or reduce the layout size"
             )
         enlarged = (
             MarkedTile(tile.tile_type, tuple(vertex * PHI**2 for vertex in tile.vertices), tile.edge_labels)

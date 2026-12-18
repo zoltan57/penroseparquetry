@@ -8,8 +8,7 @@ from shapely.affinity import rotate
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
-from penroseparquetry.layout import BorderBand, LayoutResult, LayoutSpec, build_layout
-from penroseparquetry.p1_tiling import generate_p1_by_segment
+from penroseparquetry.layout import BorderBand, LayoutResult, LayoutSpec, build_layout, make_outer_shape
 
 
 class LayoutCharacterizationTests(unittest.TestCase):
@@ -22,9 +21,8 @@ class LayoutCharacterizationTests(unittest.TestCase):
                 units="mm",
                 borders=[BorderBand(5, "#003300")],
                 bleed_margin=10,
-                tile_edge=25,
                 min_tile_edge=25,
-                ngen=2,
+                ngen=4,
                 tiling_family=family,
             )
         )
@@ -41,6 +39,20 @@ class LayoutCharacterizationTests(unittest.TestCase):
         self.assertLess(result.bleed_zone.difference(coverage).area, 1e-6)
         self.assertLess(sum(poly.area for poly in polys) - coverage.area, 1e-6)
         self.assertTrue(all(poly.is_valid for poly in polys))
+
+    def test_p1_large_circle_reaches_minimum_without_unneeded_generation(self):
+        result = build_layout(LayoutSpec(
+            shape_kind="circle", width=914, height=610,
+            borders=[BorderBand(25, "#003300"), BorderBand(6, "#FFFFFF")],
+            bleed_margin=12.5, min_tile_edge=25, ngen=5, tiling_family="P1",
+        ))
+
+        self.assertEqual(result.effective_ngen, 4)
+        self.assertEqual(result.effective_tile_edge, 25)
+        polygons = [tile.poly for tile in result.tiles]
+        coverage = unary_union(polygons)
+        self.assertLess(result.bleed_zone.difference(coverage).area, 1e-4)
+        self.assertLess(sum(poly.area for poly in polygons) - coverage.area, 1e-4)
 
     def test_p3_layout_characterization(self):
         result = self.layout("P3")
@@ -66,7 +78,6 @@ class LayoutCharacterizationTests(unittest.TestCase):
                 units="mm",
                 borders=[],
                 bleed_margin=10,
-                tile_edge=25,
                 min_tile_edge=25,
                 tiling_family="P1",
                 seed_kind="sun",
@@ -88,9 +99,8 @@ class LayoutCharacterizationTests(unittest.TestCase):
                 units="mm",
                 borders=[],
                 bleed_margin=10,
-                tile_edge=25,
                 min_tile_edge=25,
-                ngen=2,
+                ngen=4,
                 tiling_family="P3",
                 seed_kind="sun",
                 rotation_deg=36,
@@ -105,9 +115,11 @@ class LayoutCharacterizationTests(unittest.TestCase):
             self.assertAlmostEqual(actual, expected, places=4)
 
     def test_p1_generator_supports_rotation(self):
-        unrotated, edge, count = generate_p1_by_segment(25, 30, seed_kind="sun")
-        rotated, rotated_edge, rotated_count = generate_p1_by_segment(
-            25, 30, seed_kind="sun", rotation_deg=36
+        from penroseparquetry.p1_tiling import generate_p1
+
+        unrotated, edge, count = generate_p1(25, 30, ngen=4, seed_kind="sun")
+        rotated, rotated_edge, rotated_count = generate_p1(
+            25, 30, ngen=4, seed_kind="sun", rotation_deg=36
         )
 
         self.assertEqual((edge, count), (rotated_edge, rotated_count))
@@ -117,10 +129,12 @@ class LayoutCharacterizationTests(unittest.TestCase):
             self.assertLess(actual.symmetric_difference(expected).area, 25**2 * 1e-7)
 
     def test_p1_generator_covers_target_radius_for_both_seeds(self):
+        from penroseparquetry.p1_tiling import generate_p1
+
         target = Point(0, 0).buffer(80, quad_segs=64)
         for seed in ("star", "sun"):
             with self.subTest(seed=seed):
-                tiles, edge, generations = generate_p1_by_segment(25, 80, seed_kind=seed)
+                tiles, edge, generations = generate_p1(25, 80, ngen=4, seed_kind=seed)
                 polys = [poly for _, poly in tiles]
                 coverage = unary_union(polys)
                 self.assertEqual(edge, 25)
@@ -137,28 +151,63 @@ class LayoutCharacterizationTests(unittest.TestCase):
                         )
 
     def test_p1_small_target_keeps_centered_seed(self):
+        from penroseparquetry.p1_tiling import generate_p1
+
         for seed in ("star", "sun"):
             with self.subTest(seed=seed):
-                tiles, _, generations = generate_p1_by_segment(25, 1, seed_kind=seed)
+                tiles, _, generations = generate_p1(25, 1, ngen=4, seed_kind=seed)
                 self.assertEqual(generations, 0)
                 self.assertEqual(len(tiles), 1)
                 self.assertLess(tiles[0][1].centroid.distance(Point(0, 0)), 1e-7)
 
-    def test_p1_respects_minimum_edge(self):
-        tiles, edge, _ = generate_p1_by_segment(10, 1, min_segment_length=25)
-        self.assertEqual(edge, 25)
-        self.assertEqual(len(tiles), 1)
+    def test_generation_controls_density_until_minimum_edge(self):
+        for family in ("P1", "P3"):
+            with self.subTest(family=family):
+                def result(ngen):
+                    return build_layout(LayoutSpec(
+                        shape_kind="rectangle", width=120, height=100,
+                        borders=[], bleed_margin=0, min_tile_edge=10,
+                        ngen=ngen, tiling_family=family,
+                    ))
+
+                coarse, medium, fine, capped = (result(n) for n in (0, 1, 2, 20))
+                self.assertGreater(coarse.effective_tile_edge, medium.effective_tile_edge)
+                self.assertGreater(medium.effective_tile_edge, fine.effective_tile_edge)
+                self.assertGreater(len(fine.tiles), len(coarse.tiles))
+                self.assertEqual(capped.effective_tile_edge, 10)
+                self.assertLess(capped.effective_ngen, 20)
+                capped_again = result(capped.effective_ngen + 2)
+                self.assertEqual(capped.effective_ngen, capped_again.effective_ngen)
+                self.assertEqual(capped.effective_tile_edge, capped_again.effective_tile_edge)
+                for layout in (coarse, medium, fine, capped):
+                    coverage = unary_union([tile.poly for tile in layout.tiles])
+                    self.assertLess(layout.field.difference(coverage).area, 1e-5)
+
+    def test_oval_is_centered_and_has_requested_dimensions(self):
+        oval = make_outer_shape(LayoutSpec(shape_kind="oval", width=100, height=60))
+        self.assertEqual(oval.bounds, (-50.0, -30.0, 50.0, 30.0))
+
+    def test_p3_reports_generation_limit_before_reaching_minimum(self):
+        with self.assertRaisesRegex(ValueError, "more than 9 generations"):
+            build_layout(LayoutSpec(
+                shape_kind="rectangle", width=1000, height=1000, borders=[],
+                min_tile_edge=1, ngen=10, tiling_family="P3",
+            ))
 
     def test_p1_rejects_invalid_generator_options(self):
+        from penroseparquetry.p1_tiling import generate_p1
+
         for kwargs in (
             {"target_radius": float("nan")},
             {"target_radius": -1},
             {"target_radius": 30, "seed_kind": "invalid"},
             {"target_radius": 30, "rotation_deg": float("inf")},
-            {"target_radius": 30, "min_segment_length": 0},
+            {"target_radius": 30, "ngen": -1},
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
-                generate_p1_by_segment(25, **kwargs)
+                generate_p1(25, **{"ngen": 2, **kwargs})
+        with self.assertRaises(ValueError):
+            generate_p1(0, 30, ngen=2)
 
     def test_p2_is_currently_unsupported(self):
         with self.assertRaisesRegex(ValueError, "Unsupported tiling_family: P2"):

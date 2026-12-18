@@ -60,8 +60,9 @@ and Shephard, *Tilings and Patterns*, section 10.3, figures 10.3.2, 10.3.4 and
 10.3.5. The book also describes a distinct 1/φ semi-decomposition; the code uses
 the φ² composition patches, not that alternate method. Each step enlarges a
 patch and replaces its parent tiles with original-scale children. Parent and
-child boundaries need not coincide. The generator expands until a conservative
-disk around the requested area is covered, then validates coverage and
+child boundaries need not coincide. The generator applies the requested number
+of steps until it reaches the minimum edge, scales the patch to cover a
+conservative disk around the requested area, and validates coverage and
 non-overlap within the tolerances in the [CLI contract](cli_and_config.md).
 The selected seed is centered; `sun` denotes the pentagon seed.
 

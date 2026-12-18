@@ -27,10 +27,6 @@ def parse_border(value: str) -> BorderBand:
     return BorderBand(thickness=thickness, color=color_str)
 
 
-def _parse_bool(val: str) -> bool:
-    return val.strip().lower() in {"1", "true", "yes", "on"}
-
-
 def _parse_opt_float(val: str | None) -> float | None:
     if val is None or val.strip() == "":
         return None
@@ -53,6 +49,9 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
 
     if cp.has_section("layout"):
         sec = cp["layout"]
+        for removed in ("tile_edge", "scale_with_shape", "shape_edge_divisor"):
+            if removed in sec and sec[removed].strip():
+                raise ValueError(f"{removed} is no longer supported; use ngen and min_tile_edge")
         if "shape" in sec and sec["shape"].strip():
             settings["shape"] = sec["shape"].strip()
         if "width" in sec and sec["width"].strip():
@@ -65,14 +64,8 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
             settings["bleed"] = float(sec["bleed"])
         if "ngen" in sec and sec["ngen"].strip():
             settings["ngen"] = int(sec["ngen"])
-        if "tile_edge" in sec:
-            settings["tile_edge"] = _parse_opt_float(sec["tile_edge"])
         if "min_tile_edge" in sec:
             settings["min_tile_edge"] = _parse_opt_float(sec["min_tile_edge"])
-        if "scale_with_shape" in sec and sec["scale_with_shape"].strip():
-            settings["scale_with_shape"] = _parse_bool(sec["scale_with_shape"])
-        if "shape_edge_divisor" in sec and sec["shape_edge_divisor"].strip():
-            settings["shape_edge_divisor"] = float(sec["shape_edge_divisor"])
         if "seed" in sec and sec["seed"].strip():
             settings["seed"] = sec["seed"].strip()
         if "rotate" in sec and sec["rotate"].strip():
@@ -104,8 +97,8 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
 
     if cp.has_section("p1"):
         sec = cp["p1"]
-        if "segment_length" in sec:
-            settings["p1_segment_length"] = _parse_opt_float(sec["segment_length"])
+        if "segment_length" in sec and sec["segment_length"].strip():
+            raise ValueError("P1 segment_length is no longer supported; use ngen and min_tile_edge")
         for key in (
             "pentagon_a_color",
             "pentagon_b_color",
@@ -190,20 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--ngen",
         type=int,
         default=argparse.SUPPRESS,
-        help="Minimum P3 deflation generations (P1 selects its count automatically)",
-    )
-    parser.add_argument(
-        "--tile-edge",
-        type=float,
-        default=argparse.SUPPRESS,
-        help="Explicit tile edge length in selected units",
-    )
-    parser.add_argument(
-        "--p1-segment-length",
-        type=float,
-        default=argparse.SUPPRESS,
-        dest="p1_segment_length",
-        help="Explicit P1 line segment length in selected units",
+        help="Requested decomposition generations, capped at the minimum tile edge",
     )
     parser.add_argument(
         "--min-edge",
@@ -211,20 +191,6 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         dest="min_tile_edge",
         help="Minimum tile edge length floor in selected units",
-    )
-    parser.add_argument(
-        "--no-scale-with-shape",
-        action="store_false",
-        dest="scale_with_shape",
-        default=argparse.SUPPRESS,
-        help="Disable automatic tile scaling with shape size",
-    )
-    parser.add_argument(
-        "--divisor",
-        type=float,
-        default=argparse.SUPPRESS,
-        dest="shape_edge_divisor",
-        help="Shape major-span divisor when scaling tile edge automatically",
     )
     parser.add_argument(
         "--seed",
@@ -257,7 +223,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--prefix",
         default=argparse.SUPPRESS,
-        help="Filename prefix for generated SVGs",
+        help="Filename prefix (defaults to shape followed by width)",
     )
     return parser
 
@@ -266,7 +232,10 @@ def main() -> None:
     parser = build_parser()
     args = parser.parse_args()
 
-    cfg = load_cfg(getattr(args, "config", None))
+    try:
+        cfg = load_cfg(getattr(args, "config", None))
+    except ValueError as exc:
+        parser.error(str(exc))
 
     # Start with code defaults, apply .cfg values, then apply explicit CLI overrides
     merged: dict[str, Any] = {
@@ -278,11 +247,7 @@ def main() -> None:
         "borders": None,
         "bleed": None,
         "ngen": 5,
-        "tile_edge": None,
-        "p1_segment_length": None,
         "min_tile_edge": None,
-        "scale_with_shape": True,
-        "shape_edge_divisor": 20.0,
         "seed": "star",
         "rotate": 0.0,
         # P3 colors
@@ -300,7 +265,7 @@ def main() -> None:
         "diamond_color": "#FF9900",
         # Output
         "out_dir": Path("images"),
-        "prefix": "layout",
+        "prefix": None,
     }
     merged.update(cfg)
 
@@ -324,15 +289,6 @@ def main() -> None:
     else:
         borders = [BorderBand(25.4 if units == "mm" else 1.0, "#003300")]
 
-    # Use P1 segment_length when tiling_family is P1 and --tile-edge wasn't explicitly set
-    explicit_tile_edge = merged["tile_edge"]
-    if (
-        merged["tiling_family"] == "P1"
-        and "tile_edge" not in vars(args)
-        and merged["p1_segment_length"] is not None
-    ):
-        explicit_tile_edge = merged["p1_segment_length"]
-
     spec = LayoutSpec(
         shape_kind=merged["shape"],
         width=width,
@@ -341,10 +297,7 @@ def main() -> None:
         units=units,
         bleed_margin=bleed,
         ngen=int(merged["ngen"]),
-        tile_edge=_parse_opt_float(str(explicit_tile_edge)) if explicit_tile_edge is not None else None,
         min_tile_edge=_parse_opt_float(str(merged["min_tile_edge"])) if merged["min_tile_edge"] is not None else None,
-        scale_with_shape=bool(merged["scale_with_shape"]),
-        shape_edge_divisor=float(merged["shape_edge_divisor"]),
         seed_kind=merged["seed"],
         rotation_deg=float(merged["rotate"]),
         tiling_family=merged["tiling_family"],
@@ -368,7 +321,11 @@ def main() -> None:
         parser.error(str(exc))
 
     out_dir = Path(merged["out_dir"])
-    prefix = str(merged["prefix"])
+    prefix = (
+        str(merged["prefix"])
+        if merged["prefix"] is not None
+        else f"{spec.shape_kind}{str(spec.width).removesuffix('.0')}"
+    )
     out_dir.mkdir(parents=True, exist_ok=True)
 
     borders_path = out_dir / f"{prefix}_borders_and_cnc.svg"

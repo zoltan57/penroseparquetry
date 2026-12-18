@@ -34,12 +34,17 @@ This uses [parquetry.cfg](./parquetry.cfg) when present.
 ### 3) Run with CLI overrides
 
 ```bash
-uv run penroseparquetry --shape rectangle --width 406.4 --height 406.4 --units mm --tiling-family P1 --p1-segment-length 25 --out-dir images --prefix layout
+uv run penroseparquetry --shape oval --width 406.4 --height 300 --units mm --tiling-family P1 --ngen 3 --min-edge 25 --out-dir images
 ```
+
+`ngen` controls tile density until the minimum tile edge is reached. If height
+is omitted, it defaults to width; specify both dimensions for a non-circular oval.
 
 ## Outputs
 
-Each successful run writes:
+By default, the prefix is the shape followed by its width (for example,
+`oval406.4`). Set `--prefix` or the config `prefix` to override it. Each successful
+run writes:
 
 1. `<prefix>_borders_and_cnc.svg`
 2. `<prefix>_tiles_bleed.svg`

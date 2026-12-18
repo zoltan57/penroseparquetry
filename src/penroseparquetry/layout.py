@@ -4,10 +4,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field as dc_field
 from typing import Literal
 
-from shapely.affinity import scale, translate
+from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
-from .p1_tiling import generate_p1_by_segment
+from .p1_tiling import generate_p1
 from .p3_legacy import (
     _generate_p3_patch,
     _needed_ngen_for_radius,
@@ -52,10 +52,7 @@ class LayoutSpec:
     units: Literal["mm", "in"] = "mm"
     bleed_margin: float = 10.0
     ngen: int = 5
-    tile_edge: float | None = None          # If None, computed from shape size
     min_tile_edge: float | None = None      # Floor for practical handling (default: 25 mm / 1 in)
-    scale_with_shape: bool = True           # Scale edge length up for larger shapes
-    shape_edge_divisor: float = 20.0        # Larger divisor -> smaller tiles; smaller -> larger tiles
     seed_kind: Literal["star", "sun"] = "star"
     rotation_deg: float = 0.0
     tiling_family: Literal["P3", "P2", "P1"] = "P3"
@@ -105,9 +102,8 @@ def make_outer_shape(spec: LayoutSpec) -> Polygon:
     if spec.shape_kind == "circle":
         return Point(0.0, 0.0).buffer(spec.width / 2.0, quad_segs=128)
     if spec.shape_kind == "oval":
-        unit_circle = Point(0.0, 0.5).buffer(0.5, quad_segs=128)
-        ellipse = scale(unit_circle, xfact=spec.width, yfact=spec.height, origin=(0.0, 0.5))
-        return translate(ellipse, xoff=-spec.width / 2.0, yoff=-spec.height / 2.0)
+        unit_circle = Point(0.0, 0.0).buffer(1.0, quad_segs=128)
+        return scale(unit_circle, xfact=spec.width / 2, yfact=spec.height / 2, origin=(0.0, 0.0))
     if spec.shape_kind == "rectangle":
         hw, hh = spec.width / 2.0, spec.height / 2.0
         return box(-hw, -hh, hw, hh)
@@ -139,26 +135,12 @@ def build_borders_and_field(spec: LayoutSpec):
     return outer, bands, current, bleed_zone
 
 
-def resolve_tile_edge(spec: LayoutSpec, field: Polygon) -> float:
-    """Compute final rhomb edge length respecting shape scaling and minimum edge floor."""
+def resolve_min_tile_edge(spec: LayoutSpec) -> float:
+    """Resolve the minimum tile edge in the selected units."""
     floor_edge = spec.min_tile_edge if spec.min_tile_edge is not None else default_min_edge(spec.units)
-    if floor_edge <= 0:
-        raise ValueError("min_tile_edge must be positive")
-
-    f_minx, f_miny, f_maxx, f_maxy = field.bounds
-    major_span = max(f_maxx - f_minx, f_maxy - f_miny)
-
-    if spec.tile_edge is not None:
-        if spec.tile_edge <= 0:
-            raise ValueError("tile_edge must be positive")
-        candidate = spec.tile_edge
-    elif spec.scale_with_shape:
-        div = spec.shape_edge_divisor if spec.shape_edge_divisor > 0 else 20.0
-        candidate = major_span / div
-    else:
-        candidate = floor_edge
-
-    return max(candidate, floor_edge)
+    if not math.isfinite(floor_edge) or floor_edge <= 0:
+        raise ValueError("min_tile_edge must be finite and positive")
+    return floor_edge
 
 
 def _build_tile_pieces(
@@ -187,7 +169,7 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     if spec.ngen < 0:
         raise ValueError("ngen cannot be negative")
 
-    effective_edge = resolve_tile_edge(spec, field)
+    min_edge = resolve_min_tile_edge(spec)
 
     b_minx, b_miny, b_maxx, b_maxy = bleed_zone.bounds
     max_r = max(
@@ -196,10 +178,18 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         math.hypot(b_maxx, b_miny),
         math.hypot(b_maxx, b_maxy),
     )
+    needed = _needed_ngen_for_radius(max_r, min_edge, 0)
+    generations = min(spec.ngen, needed)
+    if generations == 9 and spec.ngen > 9 and 0.8 * min_edge * phi**9 < max_r:
+        raise ValueError("P3 requires more than 9 generations; increase min_tile_edge or reduce the layout size")
+    effective_edge = max(min_edge, max_r / (0.8 * phi**generations))
+    if 0.8 * effective_edge * phi**generations < max_r:
+        effective_edge = math.nextafter(effective_edge, math.inf)
+
     raw_tiles, effective_ngen = _generate_p3_patch(
         target_radius=max_r,
         tile_edge=effective_edge,
-        min_ngen=spec.ngen,
+        min_ngen=generations,
         seed_kind=spec.seed_kind,
         rotation_deg=spec.rotation_deg,
     )
@@ -367,22 +357,14 @@ def write_combined_preview_svg(filename: str, spec: LayoutSpec, result: LayoutRe
         f.write("\n".join(lines))
 
 def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
-    b_minx, b_miny, b_maxx, b_maxy = bleed_zone.bounds
-    max_r = max(
-        math.hypot(b_minx, b_miny),
-        math.hypot(b_minx, b_maxy),
-        math.hypot(b_maxx, b_miny),
-        math.hypot(b_maxx, b_maxy),
-    )
+    max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
 
-    requested_edge = spec.tile_edge if spec.tile_edge is not None else resolve_tile_edge(spec, field)
-    min_edge = spec.min_tile_edge if spec.min_tile_edge is not None else default_min_edge(spec.units)
-
-    raw_tiles, effective_edge, effective_generations = generate_p1_by_segment(
-        segment_length=requested_edge,
+    min_edge = resolve_min_tile_edge(spec)
+    raw_tiles, effective_edge, effective_generations = generate_p1(
+        min_edge=min_edge,
         target_radius=max_r,
+        ngen=spec.ngen,
         seed_kind=spec.seed_kind,
-        min_segment_length=min_edge,
         rotation_deg=spec.rotation_deg,
     )
 
