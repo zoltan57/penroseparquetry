@@ -12,7 +12,7 @@ installing the project, run `uv run penroseparquetry` instead.
 ## Key input contract
 
 - `shape`: `circle` | `oval` | `rectangle`
-- `tiling-family`: `P3` | `P2` | `P1` (P1 and P2 are experimental)
+- `tiling-family`: `P3` | `P2` | `P1` (all three are experimental)
 - `units`: `mm` | `in`
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
@@ -24,7 +24,7 @@ installing the project, run `uv run penroseparquetry` instead.
 
 `ngen` controls tile density for all three families. Once the minimum edge is
 reached, increasing `ngen` does not further refine the layout. P1 uses φ²
-decomposition steps, P2 uses φ steps, and P3 uses its own deflation steps.
+decomposition steps, and P2 and P3 each use φ-scale decomposition steps.
 For P2, the reported edge is the shorter side of each kite or dart; its longer
 side is φ times that length. The summary reports the actual edge alongside the
 configured minimum, and the actual generation count alongside the requested
@@ -99,8 +99,13 @@ and generation stops with an explicit error above 20,000 tiles. Set
 `kite_color` and `dart_color` in the `[p2]` config section. P2 is experimental;
 inspect layouts before fabrication.
 
-The existing P3 implementation is limited to nine generations; requests that
-would need more before reaching the minimum edge fail explicitly.
+P3 decomposes marked triangular halves and completes them into whole thick and
+thin rhombs. Both `sun` and `star` start with five thick rhombs around the
+center, but use different vertex markings, producing different patterns after
+decomposition. Their appearance and effective generation counts can differ
+from the legacy generator. P3 uses the same conservative bleed-zone disk,
+precision grid, coverage and overlap tolerances, and 20,000-tile limit as P2.
+P3 is experimental; inspect layouts before fabrication.
 
 ## Error behavior
 

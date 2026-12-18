@@ -1,4 +1,3 @@
-import cmath
 import math
 from collections.abc import Iterable
 from dataclasses import dataclass, field as dc_field
@@ -9,14 +8,7 @@ from shapely.geometry import Point, Polygon, box
 
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
-from .p3_legacy import (
-    _generate_p3_patch,
-    _needed_ngen_for_radius,
-    rhomb_perimeter_points,
-    star_seeds,
-    sun_seeds,
-)
-from .penrose import BtileL, BtileS, PenroseP3, phi
+from .p3_tiling import generate_p3
 
 WEBSafe_LEVELS = (0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF)
 
@@ -167,38 +159,22 @@ def _build_tile_pieces(
 
 
 def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
-    if spec.ngen < 0:
-        raise ValueError("ngen cannot be negative")
-
-    min_edge = resolve_min_tile_edge(spec)
-
-    b_minx, b_miny, b_maxx, b_maxy = bleed_zone.bounds
-    max_r = max(
-        math.hypot(b_minx, b_miny),
-        math.hypot(b_minx, b_maxy),
-        math.hypot(b_maxx, b_miny),
-        math.hypot(b_maxx, b_maxy),
-    )
-    needed = _needed_ngen_for_radius(max_r, min_edge, 0)
-    generations = min(spec.ngen, needed)
-    if generations == 9 and spec.ngen > 9 and 0.8 * min_edge * phi**9 < max_r:
-        raise ValueError("P3 requires more than 9 generations; increase min_tile_edge or reduce the layout size")
-    effective_edge = max(min_edge, max_r / (0.8 * phi**generations))
-    if 0.8 * effective_edge * phi**generations < max_r:
-        effective_edge = math.nextafter(effective_edge, math.inf)
-
-    raw_tiles, effective_ngen = _generate_p3_patch(
+    max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
+    raw_tiles, effective_edge, effective_ngen = generate_p3(
+        min_edge=resolve_min_tile_edge(spec),
         target_radius=max_r,
-        tile_edge=effective_edge,
-        min_ngen=generations,
+        ngen=spec.ngen,
         seed_kind=spec.seed_kind,
         rotation_deg=spec.rotation_deg,
     )
-
-    thick_color = snap_websafe(spec.tile_colors.get("p3_thick", "#003366"))
-    thin_color = snap_websafe(spec.tile_colors.get("p3_thin", "#FFFF00"))
     pieces, interior_count, overlap_count = _build_tile_pieces(
-        raw_tiles, {"p3_thick": thick_color, "p3_thin": thin_color}, field, bleed_zone
+        raw_tiles,
+        {
+            "p3_thick": spec.tile_colors.get("p3_thick", "#003366"),
+            "p3_thin": spec.tile_colors.get("p3_thin", "#FFFF00"),
+        },
+        field,
+        bleed_zone,
     )
     return pieces, interior_count, overlap_count, effective_edge, effective_ngen
 

@@ -16,10 +16,10 @@ Current runtime is CLI-first:
   - shape and border construction
   - tile generation orchestration (P1/P2/P3)
   - SVG writing
-- `src/penroseparquetry/penrose.py`
-  - P3 Robinson-triangle deflation engine and tiling mechanics
-- `src/penroseparquetry/p3_legacy.py`
-  - P3-specific adapter around the existing engine; not an independent replacement
+- `src/penroseparquetry/p3_tiling.py`
+  - P3 marked-rhomb decomposition, rotation, and geometry checks
+- `src/penroseparquetry/penrose.py` and `src/penroseparquetry/p3_legacy.py`
+  - retained upstream-derived engine and adapter; not used by the application runtime
 - `src/penroseparquetry/p1_tiling.py`
   - P1 patch generation, rotation, and coverage and overlap checks
 - `src/penroseparquetry/p1_decomposition.py`
@@ -40,9 +40,18 @@ The following is a design direction, not a description of the current implementa
 Treat P1, P2, and P3 as independent pattern generators, with room for other aperiodic
 tilings and parquetry patterns. A generator owns its tile definitions, construction
 rules, validation, and any family-specific deflation methods; it does not depend on
-another generator's algorithms. P1 uses labelled decomposition; P2 uses its own
-triangular half-tiles. P3 currently uses the upstream-derived code in
-`src/penroseparquetry/penrose.py`.
+another generator's algorithms. P1 uses labelled decomposition; P2 and P3 each
+use their own triangular half-tiles.
+
+### P3 decomposition
+
+The P3 generator uses the marked B-triangle and rhomb relationships in
+Grünbaum and Shephard, *Tilings and Patterns*, section 10.3, figures 10.3.14
+and 10.3.16. Each φ-scale step subdivides triangular halves, completes rhombs
+across their axes, and deduplicates shared tiles. Both seeds consist of five
+thick rhombs; their different vertex markings lead to distinct substitutions.
+Tests check rhomb geometry, vertex colors, matching arrow directions, shared
+edges, coverage, and overlap. P3 is experimental.
 
 ### P2 decomposition
 
@@ -137,30 +146,21 @@ selection is sufficient initially; plugin discovery is not required.
    existing behavior where it is valid. The old P1 placement algorithm has been
    replaced; its output and characterization counts were not requirements. Preserve existing entry points and
    configuration where compatible, and document intentional changes.
-4. Develop and validate family-specific algorithms independently: continue P1
-   and P2 validation, and develop a P3 implementation consistent with the chosen
-   licensing approach. Test tile geometry, matching rules, coverage, and edge cases
+4. Continue validating the family-specific algorithms. Test tile geometry,
+   matching rules, coverage, and edge cases
    against independently established mathematical expectations.
 5. Add future pattern generators through the same general interface, expanding it
    only when a concrete pattern requires it.
 
 ### P3 provenance decision
 
-The chosen direction is to replace the upstream-derived P3 implementation with an
-independently developed one. This is planned work; the current implementation remains
-in use. The assistant that inspected the existing implementation cannot be treated as
-an unexposed clean-room implementer.
-
-Before replacement, identify appropriately licensed independent mathematical sources,
-establish a neutral specification, and arrange an implementer who has not inspected
-the upstream implementation. Keep provenance records and review the independence of
-specifications and tests, including any derived from existing behavior; consult legal
-advice on the process and licensing. Characterization tests for the existing behavior
-are useful for migration but are not automatically clean-room specifications.
-
-Moving or renaming existing code does not change its license, and deleting it from
-the current tree does not remove previously published copies. Resolve attribution
-and licensing obligations for existing distributions separately.
+The application now uses the P3 decomposition described above instead of the
+upstream-derived engine. Its implementer had inspected the previous engine, so
+this is not a formal clean-room implementation. The legacy files remain in the
+repository and their existing provenance and licensing obligations still apply.
+Characterization tests for the old behavior are not independent mathematical
+specifications. Removing files from the current tree would not remove previously
+published copies; consult legal advice about attribution and licensing obligations.
 
 ## Future UI direction
 

@@ -14,7 +14,7 @@ Generate Penrose-based parquetry veneer layout SVGs for furniture shapes.
   - tiles + bleed
   - combined preview
 
-**P1 and P2 are experimental:** they check coverage and overlap, but layouts
+**P1, P2, and P3 are experimental:** they check coverage and overlap, but layouts
 should be inspected before fabrication.
 
 ## Quickstart

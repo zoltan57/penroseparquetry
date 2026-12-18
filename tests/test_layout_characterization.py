@@ -1,8 +1,8 @@
 """Characterize current output, not the mathematical correctness of the tilings."""
 
 import unittest
-from collections import Counter
 from typing import Literal
+from unittest.mock import patch
 
 from shapely.affinity import rotate
 from shapely.geometry import Point
@@ -59,15 +59,16 @@ class LayoutCharacterizationTests(unittest.TestCase):
 
         self.assertEqual(result.field.bounds, (-55.0, -45.0, 55.0, 45.0))
         self.assertEqual(result.effective_tile_edge, 25)
-        self.assertEqual(result.effective_ngen, 4)
-        self.assertEqual((result.interior_count, result.overlap_count), (11, 27))
-        self.assertEqual(
-            Counter(tile.tile_type for tile in result.tiles),
-            {"p3_thick": 26, "p3_thin": 12},
-        )
+        self.assertGreater(result.effective_ngen, 0)
+        self.assertLessEqual(result.effective_ngen, 4)
+        self.assertGreater(result.interior_count, 0)
+        self.assertGreater(result.overlap_count, 0)
+        self.assertEqual({tile.tile_type for tile in result.tiles}, {"p3_thick", "p3_thin"})
         colors = {tile.tile_type: tile.color for tile in result.tiles}
         self.assertEqual(colors, {"p3_thick": "#003366", "p3_thin": "#FFFF00"})
         self.assertTrue(all(tile.poly.is_valid and not tile.poly.is_empty for tile in result.tiles))
+        coverage = unary_union([tile.poly for tile in result.tiles])
+        self.assertLess(result.bleed_zone.difference(coverage).area, 1e-5)
 
     def test_p1_rotated_sun_layout_covers_bleed(self):
         result = build_layout(
@@ -107,12 +108,10 @@ class LayoutCharacterizationTests(unittest.TestCase):
             )
         )
 
-        self.assertEqual((result.interior_count, result.overlap_count), (5, 33))
-        self.assertEqual(result.effective_ngen, 4)
-        first = result.tiles[0]
-        self.assertEqual(first.tile_type, "p3_thick")
-        for actual, expected in zip(first.poly.bounds, (45.2254, 47.5528, 85.6763, 76.9421)):
-            self.assertAlmostEqual(actual, expected, places=4)
+        self.assertGreater(result.interior_count, 0)
+        self.assertGreater(result.overlap_count, 0)
+        coverage = unary_union([tile.poly for tile in result.tiles])
+        self.assertLess(result.bleed_zone.difference(coverage).area, 1e-5)
 
     def test_p1_generator_supports_rotation(self):
         from penroseparquetry.p1_tiling import generate_p1
@@ -187,8 +186,10 @@ class LayoutCharacterizationTests(unittest.TestCase):
         oval = make_outer_shape(LayoutSpec(shape_kind="oval", width=100, height=60))
         self.assertEqual(oval.bounds, (-50.0, -30.0, 50.0, 30.0))
 
-    def test_p3_reports_generation_limit_before_reaching_minimum(self):
-        with self.assertRaisesRegex(ValueError, "more than 9 generations"):
+    def test_p3_reports_tile_limit_before_reaching_minimum(self):
+        with patch("penroseparquetry.p3_tiling._MAX_TILES", 10), self.assertRaisesRegex(
+            ValueError, "P3 requested generations require more than"
+        ):
             build_layout(LayoutSpec(
                 shape_kind="rectangle", width=1000, height=1000, borders=[],
                 min_tile_edge=1, ngen=10, tiling_family="P3",
