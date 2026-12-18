@@ -135,6 +135,35 @@ class CliCharacterizationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((directory / "oval120.1234567_tiles_bleed.svg").exists())
 
+    def test_p2_cli_exports_kites_and_darts(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            config = directory / "p2.cfg"
+            config.write_text(
+                "[p2]\nkite_color = #330066\ndart_color = #FF6600\n",
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                [
+                    executable, "--config", str(config), "--tiling-family", "P2", "--shape", "oval",
+                    "--width", "120", "--height", "80", "--no-borders",
+                    "--min-edge", "10", "--ngen", "4", "--seed", "sun",
+                    "--rotate", "23", "--out-dir", str(directory),
+                ],
+                cwd=directory, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Family: P2", result.stdout)
+            root = ElementTree.parse(directory / "oval120_tiles_bleed.svg").getroot()
+            colors = {path.get("fill") for path in root.iter(f"{SVG}path")}
+            self.assertTrue({"#330066", "#FF6600"}.issubset(colors))
+            for suffix in ("borders_and_cnc", "combined_preview"):
+                root = ElementTree.parse(directory / f"oval120_{suffix}.svg").getroot()
+                self.assertEqual(root.tag, f"{SVG}svg")
+
     def test_removed_sizing_config_is_not_silently_ignored(self):
         executable = str(Path(sysconfig.get_path("scripts")) / (
             "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"

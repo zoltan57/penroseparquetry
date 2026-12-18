@@ -12,7 +12,7 @@ installing the project, run `uv run penroseparquetry` instead.
 ## Key input contract
 
 - `shape`: `circle` | `oval` | `rectangle`
-- `tiling-family`: `P3` | `P2` | `P1` (P3 and experimental P1 are available; P2 is not implemented)
+- `tiling-family`: `P3` | `P2` | `P1` (P1 and P2 are experimental)
 - `units`: `mm` | `in`
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
@@ -22,11 +22,13 @@ installing the project, run `uv run penroseparquetry` instead.
 - `min_tile_edge` > 0: minimum physical tile edge, set with `--min-edge`
 - up to 3 border entries
 
-`ngen` controls tile density for both P1 and P3. Once the minimum edge is
+`ngen` controls tile density for all three families. Once the minimum edge is
 reached, increasing `ngen` does not further refine the layout. P1 uses φ²
-decomposition steps; P3 uses its own deflation steps. The summary reports the
-actual edge and generation count. Height defaults to width when omitted, so
-an oval requires unequal width and height to appear non-circular.
+decomposition steps, P2 uses φ steps, and P3 uses its own deflation steps.
+For P2, the reported edge is the shorter side of each kite or dart; its longer
+side is φ times that length. The summary reports the actual edge and generation
+count. Height defaults to width when omitted, so an oval requires unequal width
+and height to appear non-circular.
 
 The former `tile_edge`, P1 `segment_length`, `scale_with_shape`, and
 `shape_edge_divisor` config settings and their CLI flags have been removed.
@@ -62,6 +64,17 @@ with the larger of that tolerance and `1e-10` times the patch area. It fails
 explicitly if the requested generations would require more than 20,000 tiles. The disk is
 conservative and can require substantially more tiles than an elongated shape.
 P1 remains experimental; inspect layouts before fabrication.
+
+P2 begins with five kites (`sun`) or five darts (`star`) around the center.
+Its triangle-based decomposition completes boundary halves to produce whole
+kites and darts; the center motif can change with decomposition. P2 uses the
+same conservative bleed-zone disk as P1. Its coordinates are rounded to a grid
+of `1e-9` times the shorter tile edge; candidate tiles are deduplicated at
+`1e-7` of that edge. Coverage and overlap use the same area tolerances as P1,
+and generation stops with an explicit error above 20,000 tiles. Set
+`kite_color` and `dart_color` in the `[p2]` config section. P2 is experimental;
+inspect layouts before fabrication.
+
 The existing P3 implementation is limited to nine generations; requests that
 would need more before reaching the minimum edge fail explicitly.
 

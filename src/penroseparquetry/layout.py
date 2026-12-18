@@ -8,6 +8,7 @@ from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
 from .p1_tiling import generate_p1
+from .p2_tiling import generate_p2
 from .p3_legacy import (
     _generate_p3_patch,
     _needed_ngen_for_radius,
@@ -211,6 +212,18 @@ def build_layout(spec: LayoutSpec) -> LayoutResult:
     elif spec.tiling_family == "P1":
         tiles, interior_count, overlap_count, eff_edge, eff_ngen = generate_p1_tiles(
             spec, field, bleed_zone
+        )
+    elif spec.tiling_family == "P2":
+        max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
+        raw_tiles, eff_edge, eff_ngen = generate_p2(
+            min_edge=resolve_min_tile_edge(spec),
+            target_radius=max_r,
+            ngen=spec.ngen,
+            seed_kind=spec.seed_kind,
+            rotation_deg=spec.rotation_deg,
+        )
+        tiles, interior_count, overlap_count = _build_tile_pieces(
+            raw_tiles, spec.tile_colors, field, bleed_zone
         )
     else:
         raise ValueError(f"Unsupported tiling_family: {spec.tiling_family}")

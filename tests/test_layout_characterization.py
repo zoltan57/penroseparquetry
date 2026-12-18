@@ -161,7 +161,7 @@ class LayoutCharacterizationTests(unittest.TestCase):
                 self.assertLess(tiles[0][1].centroid.distance(Point(0, 0)), 1e-7)
 
     def test_generation_controls_density_until_minimum_edge(self):
-        for family in ("P1", "P3"):
+        for family in ("P1", "P2", "P3"):
             with self.subTest(family=family):
                 def result(ngen):
                     return build_layout(LayoutSpec(
@@ -209,9 +209,14 @@ class LayoutCharacterizationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             generate_p1(0, 30, ngen=2)
 
-    def test_p2_is_currently_unsupported(self):
-        with self.assertRaisesRegex(ValueError, "Unsupported tiling_family: P2"):
-            self.layout("P2")
+    def test_p2_layout_covers_bleed_with_configured_colors(self):
+        result = self.layout("P2")
+        coverage = unary_union([tile.poly for tile in result.tiles])
+        self.assertLess(result.bleed_zone.difference(coverage).area, 1e-5)
+        self.assertEqual(
+            {tile.tile_type: tile.color for tile in result.tiles},
+            {"p2_kite": "#003366", "p2_dart": "#FFCC00"},
+        )
 
 
 if __name__ == "__main__":

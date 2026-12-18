@@ -37,6 +37,7 @@ Potential future work:
 - https://scipython.com/blog/penrose-tiling-1/
 - https://scipython.com/blog/penrose-tiling-2/
 - https://tilings.math.uni-bielefeld.de/substitution/penrose-pentagon-boat-star/
+- https://preshing.com/20110831/penrose-tiling-explained/
 
 ## Related project references
 

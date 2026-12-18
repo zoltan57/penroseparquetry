@@ -67,7 +67,8 @@ First characterize current P1 and P3 output, CLI behavior, and SVG output separa
 from mathematical correctness. Then introduce the boundary around existing behavior,
 preserving public entry points and configuration unless a change is agreed and
 documented. P1 now uses labelled P1 decomposition and checks coverage and
-overlap; P2 is not implemented. Existing generators do not yet promise all
+overlap; P2 has an independent experimental kite-and-dart generator with
+coverage and overlap checks. Existing generators do not yet promise all
 the proposed coverage and error guarantees above.
 
 The current characterization suite runs with

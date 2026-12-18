@@ -7,14 +7,15 @@ Generate Penrose-based parquetry veneer layout SVGs for furniture shapes.
 - Builds layouts for `circle`, `oval`, and `rectangle` shapes.
 - Supports Penrose tiling families:
   - **P3** (thick/thin rhombs)
+  - **P2** (kites and darts)
   - **P1** (pentagons, stars, boats, diamonds)
 - Produces three SVG artifacts per run:
   - borders + CNC outline
   - tiles + bleed
   - combined preview
 
-**P1 is experimental:** it uses labelled P1 decomposition and checks coverage
-and overlap. Inspect generated layouts before using them for fabrication.
+**P1 and P2 are experimental:** they check coverage and overlap, but layouts
+should be inspected before fabrication.
 
 ## Quickstart
 
@@ -63,5 +64,4 @@ run writes:
 - The former root-level compatibility modules and `run_parquetry.py` have been
   removed. Import from `penroseparquetry` or its modules and use the package
   entrypoint shown above.
-- `P2` is listed as a planned family but is not yet implemented.
 - UI development is planned; current runtime is CLI-first.

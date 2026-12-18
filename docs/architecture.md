@@ -14,7 +14,7 @@ Current runtime is CLI-first:
 - `src/penroseparquetry/layout.py`
   - core layout data models (`LayoutSpec`, `LayoutResult`, `TilePiece`)
   - shape and border construction
-  - tile generation orchestration (P3/P1)
+  - tile generation orchestration (P1/P2/P3)
   - SVG writing
 - `src/penroseparquetry/penrose.py`
   - P3 Robinson-triangle deflation engine and tiling mechanics
@@ -24,6 +24,8 @@ Current runtime is CLI-first:
   - P1 patch generation, rotation, and coverage and overlap checks
 - `src/penroseparquetry/p1_decomposition.py`
   - labelled P1 prototile composition patches and decomposition
+- `src/penroseparquetry/p2_tiling.py`
+  - independent P2 kite-and-dart decomposition, rotation, and geometry checks
 - `src/penroseparquetry/cli.py`
   - user-facing CLI boundary and config handling
 ## Boundary rules
@@ -38,8 +40,19 @@ The following is a design direction, not a description of the current implementa
 Treat P1, P2, and P3 as independent pattern generators, with room for other aperiodic
 tilings and parquetry patterns. A generator owns its tile definitions, construction
 rules, validation, and any family-specific deflation methods; it does not depend on
-another generator's algorithms. P1 uses labelled decomposition. P2 is not implemented. P3 currently uses
-the upstream-derived code in `src/penroseparquetry/penrose.py`.
+another generator's algorithms. P1 uses labelled decomposition; P2 uses its own
+triangular half-tiles. P3 currently uses the upstream-derived code in
+`src/penroseparquetry/penrose.py`.
+
+### P2 decomposition
+
+The P2 generator uses kite and dart geometry and triangular decomposition from
+Grünbaum and Shephard, *Tilings and Patterns*, section 10.3, figures 10.3.10,
+10.3.14 and 10.3.19. Each φ-scale step subdivides triangular halves, completes
+children across their symmetry axes, and deduplicates shared tiles. It starts
+from a centered five-kite sun or five-dart star. Geometry tests check side
+ratios, areas, shared vertex colors, edge-to-edge joins, coverage, and overlap.
+P2 is independent of the P1 and existing P3 generators and is experimental.
 
 ### P1 decomposition and previous findings
 
@@ -125,7 +138,7 @@ selection is sufficient initially; plugin discovery is not required.
    replaced; its output and characterization counts were not requirements. Preserve existing entry points and
    configuration where compatible, and document intentional changes.
 4. Develop and validate family-specific algorithms independently: continue P1
-   validation, add P2 when ready, and develop a P3 implementation consistent with the chosen
+   and P2 validation, and develop a P3 implementation consistent with the chosen
    licensing approach. Test tile geometry, matching rules, coverage, and edge cases
    against independently established mathematical expectations.
 5. Add future pattern generators through the same general interface, expanding it
