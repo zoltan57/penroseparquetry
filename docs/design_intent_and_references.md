@@ -28,6 +28,8 @@ Potential future work:
 - Advanced edge/face geometry (curved/parabolic variants and other custom forms).
 - Expanded material/color workflows (for example veneer-sample-driven palettes).
 - Full UI layer on top of current core generation APIs.
+- Independent generators for additional aperiodic tilings and other parquetry
+  patterns, following the [planned architecture](architecture.md#planned-pattern-generator-architecture).
 
 ## Penrose and geometry references
 

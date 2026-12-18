@@ -1,5 +1,6 @@
 import cmath
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field as dc_field
 from typing import Literal
 
@@ -7,6 +8,13 @@ from shapely.affinity import scale, translate
 from shapely.geometry import Point, Polygon, box
 
 from .p1_tiling import generate_p1_by_segment
+from .p3_legacy import (
+    _generate_p3_patch,
+    _needed_ngen_for_radius,
+    rhomb_perimeter_points,
+    star_seeds,
+    sun_seeds,
+)
 from .penrose import BtileL, BtileS, PenroseP3, phi
 
 WEBSafe_LEVELS = (0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF)
@@ -153,42 +161,26 @@ def resolve_tile_edge(spec: LayoutSpec, field: Polygon) -> float:
     return max(candidate, floor_edge)
 
 
-def star_seeds() -> list[BtileL]:
-    """Five B_L triangles in upper half-plane centered at (0, 0); reflect-x builds full star."""
-    def polar(r: float, deg: float) -> complex:
-        return cmath.rect(r, math.radians(deg))
-
-    tiles = []
-    for k in range(5):
-        if k % 2 == 0:
-            b, c = polar(1.0, 36 * k), polar(phi, 36 * (k + 1))
+def _build_tile_pieces(
+    raw_tiles: Iterable[tuple[str, Polygon]],
+    colors: dict[str, str],
+    field: Polygon,
+    bleed_zone: Polygon,
+) -> tuple[list[TilePiece], int, int]:
+    pieces: list[TilePiece] = []
+    interior_count = 0
+    overlap_count = 0
+    for tile_type, poly in raw_tiles:
+        if poly.is_empty or not poly.intersects(bleed_zone):
+            continue
+        color = snap_websafe(colors.get(tile_type, "#003366"))
+        is_full_interior = poly.within(field)
+        if is_full_interior:
+            interior_count += 1
         else:
-            b, c = polar(1.0, 36 * (k + 1)), polar(phi, 36 * k)
-        tiles.append(BtileL(0j, b, c))
-    return tiles
-
-
-def sun_seeds() -> list[BtileS]:
-    """Five B_S triangles in upper half-plane centered at (0, 0); reflect-x builds 10-petal sun[cite: 11]."""
-    z = [cmath.exp(1j * k * math.pi / 5) for k in range(6)]
-    return [
-        BtileS(z[k], 0j, z[k + 1]) if k % 2 == 0 else BtileS(z[k + 1], 0j, z[k])
-        for k in range(5)
-    ]
-
-
-def _needed_ngen_for_radius(target_radius: float, tile_edge: float, min_ngen: int) -> int:
-    """Ensure enough deflations so a centered patch at tile_edge reaches target_radius."""
-    n = max(0, min_ngen)
-    while n < 9 and (0.8 * tile_edge * (phi ** n)) < target_radius:
-        n += 1
-    return n
-
-
-def rhomb_perimeter_points(tile, rot_c: complex, total_scale: float) -> list[tuple[float, float]]:
-    """Order rhomb corners cyclically around the perimeter [A, B, C, mirror_apex]."""
-    corners = [tile.A, tile.B, tile.C, tile.mirror_apex()]
-    return [((z * rot_c * total_scale).real, (z * rot_c * total_scale).imag) for z in corners]
+            overlap_count += 1
+        pieces.append(TilePiece(tile_type, color, poly, is_full_interior))
+    return pieces, interior_count, overlap_count
 
 
 def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
@@ -204,54 +196,19 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         math.hypot(b_maxx, b_miny),
         math.hypot(b_maxx, b_maxy),
     )
-    effective_ngen = _needed_ngen_for_radius(max_r, effective_edge, spec.ngen)
-
-    seeds = star_seeds() if spec.seed_kind == "star" else sun_seeds()
-    tiling = PenroseP3(
-        ngen=effective_ngen,
-        config={"draw-rhombuses": True, "reflect-x": True, "rotate": 0.0},
+    raw_tiles, effective_ngen = _generate_p3_patch(
+        target_radius=max_r,
+        tile_edge=effective_edge,
+        min_ngen=spec.ngen,
+        seed_kind=spec.seed_kind,
+        rotation_deg=spec.rotation_deg,
     )
-    tiling.set_initial_tiles(seeds)
-    tiling.make_tiling()
-    if tiling.mismatches():
-        raise RuntimeError(f"Matching-rule mismatches found: {len(tiling.mismatches())}")
-
-    unit_side = tiling.side()
-    total_scale = effective_edge / unit_side
-
-    rot_rad = math.radians(spec.rotation_deg)
-    rot_c = complex(math.cos(rot_rad), math.sin(rot_rad))
 
     thick_color = snap_websafe(spec.tile_colors.get("p3_thick", "#003366"))
     thin_color = snap_websafe(spec.tile_colors.get("p3_thin", "#FFFF00"))
-
-    pieces: list[TilePiece] = []
-    interior_count = 0
-    overlap_count = 0
-
-    for e in tiling.elements:
-        is_thick = isinstance(e, BtileL)
-        poly = Polygon(rhomb_perimeter_points(e, rot_c, total_scale))
-        if not poly.is_valid:
-            poly = poly.buffer(0)
-        if poly.is_empty or not poly.intersects(bleed_zone):
-            continue
-
-        is_full_interior = poly.within(field)
-        if is_full_interior:
-            interior_count += 1
-        else:
-            overlap_count += 1
-
-        pieces.append(
-            TilePiece(
-                tile_type="p3_thick" if is_thick else "p3_thin",
-                color=thick_color if is_thick else thin_color,
-                poly=poly,
-                full_interior=is_full_interior,
-            )
-        )
-
+    pieces, interior_count, overlap_count = _build_tile_pieces(
+        raw_tiles, {"p3_thick": thick_color, "p3_thin": thin_color}, field, bleed_zone
+    )
     return pieces, interior_count, overlap_count, effective_edge, effective_ngen
 
 
@@ -426,42 +383,10 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         target_radius=max_r,
         seed_kind=spec.seed_kind,
         min_segment_length=min_edge,
+        rotation_deg=spec.rotation_deg,
     )
 
-    rot_rad = math.radians(spec.rotation_deg)
-    rot_c = cmath.exp(1j * rot_rad)
-
-    pieces: list[TilePiece] = []
-    interior_count = 0
-    overlap_count = 0
-
-    for tile_type, poly in raw_tiles:
-        if spec.rotation_deg != 0.0:
-            rot_coords = []
-            for x, y in poly.exterior.coords:
-                z = complex(x, y) * rot_c
-                rot_coords.append((z.real, z.imag))
-            poly = Polygon(rot_coords)
-            if not poly.is_valid:
-                poly = poly.buffer(0)
-
-        if poly.is_empty or not poly.intersects(bleed_zone):
-            continue
-
-        color = snap_websafe(spec.tile_colors.get(tile_type, "#003366"))
-        is_full_interior = poly.within(field)
-        if is_full_interior:
-            interior_count += 1
-        else:
-            overlap_count += 1
-
-        pieces.append(
-            TilePiece(
-                tile_type=tile_type,
-                color=color,
-                poly=poly,
-                full_interior=is_full_interior,
-            )
-        )
-
+    pieces, interior_count, overlap_count = _build_tile_pieces(
+        raw_tiles, spec.tile_colors, field, bleed_zone
+    )
     return pieces, interior_count, overlap_count, effective_edge, effective_layers

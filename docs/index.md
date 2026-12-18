@@ -8,12 +8,13 @@ This directory is the active project documentation baseline for `penroseparquetr
 2. [Architecture](architecture.md)
 3. [CLI and Configuration Contract](cli_and_config.md)
 4. [Design Intent and References](design_intent_and_references.md)
+5. [Proposed Pattern Generator Contract](pattern_generator_contract.md)
 
 ## Current scope
 
 - Python-based Penrose parquetry generator.
 - Shape coverage for circle, oval, and rectangle.
-- Tiling families currently implemented: P3 and P1.
+- P3 and experimental P1 generation are available; P1 can leave gaps.
 - SVG output pipeline for:
   - borders + CNC outline
   - tiles + bleed

@@ -189,8 +189,9 @@ def generate_p1_by_segment(
     target_radius: float,
     seed_kind: str = "star",
     min_segment_length: float | None = None,
+    rotation_deg: float = 0.0,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
-    """Generate a rule-guided P1 patch at physical edge length `segment_length` covering `target_radius`."""
+    """Generate a rule-guided P1 patch, optionally rotated about its center."""
     if segment_length <= 0:
         raise ValueError("segment_length must be positive")
     if min_segment_length is not None and min_segment_length <= 0:
@@ -256,4 +257,17 @@ def generate_p1_by_segment(
             matched_keys.add(ekey)
 
     results = [(t.tile_type, poly) for t, poly in zip(placed_tiles, placed_polys)]
+    if rotation_deg != 0.0:
+        rot_c = cmath.exp(1j * math.radians(rotation_deg))
+        rotated_results = []
+        for tile_type, poly in results:
+            rot_coords = []
+            for x, y in poly.exterior.coords:
+                z = complex(x, y) * rot_c
+                rot_coords.append((z.real, z.imag))
+            rotated = Polygon(rot_coords)
+            if not rotated.is_valid:
+                rotated = rotated.buffer(0)
+            rotated_results.append((tile_type, rotated))
+        results = rotated_results
     return results, side, len(placed_tiles)

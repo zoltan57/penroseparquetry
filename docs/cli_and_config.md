@@ -10,7 +10,7 @@
 ## Key input contract
 
 - `shape`: `circle` | `oval` | `rectangle`
-- `tiling-family`: `P3` | `P2` | `P1` (current implementation supports P3 and P1)
+- `tiling-family`: `P3` | `P2` | `P1` (P3 and experimental P1 are available; P2 is not implemented)
 - `units`: `mm` | `in`
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
@@ -33,6 +33,9 @@ and prints a summary including:
 - resolved edge length
 - generation/layer count
 - interior/overlap tile counts
+
+P1 can leave gaps in the field. A successful command does not guarantee complete
+coverage or establish that a layout follows P1 deflation rules.
 
 ## Error behavior
 

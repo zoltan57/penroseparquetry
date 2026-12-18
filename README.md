@@ -13,6 +13,9 @@ Generate Penrose-based parquetry veneer layout SVGs for furniture shapes.
   - tiles + bleed
   - combined preview
 
+**P1 is experimental:** the current placement algorithm can leave gaps and does
+not implement P1 deflation. Inspect generated layouts before using them for fabrication.
+
 ## Quickstart
 
 ### 1) Install dependencies

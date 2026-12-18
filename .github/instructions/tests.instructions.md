@@ -13,7 +13,7 @@ For behavior fixes, write or update tests before the code fix and confirm failur
 
 ## Runner Configuration
 
-Use repository-standard runners from `uv` (for example `uv run pytest` once tests are present).
+Run the current standard-library suite with `uv run python -m unittest discover -s tests -v`.
 
 ## Markers and Layout
 
@@ -22,7 +22,7 @@ Use repository-standard runners from `uv` (for example `uv run pytest` once test
 
 ## Fixtures and Isolation
 
-Use temporary directories (`tmp_path`) for generated SVGs and intermediate files.
+Use temporary directories for generated SVGs and intermediate files.
 
 ## Assertion Strength
 
