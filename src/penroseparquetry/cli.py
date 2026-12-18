@@ -190,7 +190,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--ngen",
         type=int,
         default=argparse.SUPPRESS,
-        help="Minimum deflation generations",
+        help="Minimum P3 deflation generations (P1 selects its count automatically)",
     )
     parser.add_argument(
         "--tile-edge",
@@ -362,7 +362,10 @@ def main() -> None:
         },
     )
 
-    result = build_layout(spec)
+    try:
+        result = build_layout(spec)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     out_dir = Path(merged["out_dir"])
     prefix = str(merged["prefix"])

@@ -1,7 +1,6 @@
 # Requirements
 
 These are project goals, not a claim that every requirement is already met.
-In particular, the current experimental P1 generator can leave gaps.
 
 ## Functional requirements
 

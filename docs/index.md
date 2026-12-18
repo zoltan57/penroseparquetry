@@ -14,7 +14,7 @@ This directory is the active project documentation baseline for `penroseparquetr
 
 - Python-based Penrose parquetry generator.
 - Shape coverage for circle, oval, and rectangle.
-- P3 and experimental P1 generation are available; P1 can leave gaps.
+- P3 and experimental P1 generation are available; P1 checks coverage and overlap.
 - SVG output pipeline for:
   - borders + CNC outline
   - tiles + bleed

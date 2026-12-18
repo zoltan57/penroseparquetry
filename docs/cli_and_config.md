@@ -17,7 +17,7 @@ installing the project, run `uv run penroseparquetry` instead.
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
 - `bleed` >= 0
-- `ngen` >= 0
+- `ngen` >= 0: a minimum for P3; P1 chooses its own generation count
 - optional explicit tile edge / segment length
 - up to 3 border entries
 
@@ -36,8 +36,17 @@ and prints a summary including:
 - generation/layer count
 - interior/overlap tile counts
 
-P1 can leave gaps in the field. A successful command does not guarantee complete
-coverage or establish that a layout follows P1 deflation rules.
+P1 starts with a centered star (`star`) or pentagon (`sun`) and uses labelled
+P1 decomposition. It automatically chooses the number of φ² decomposition steps
+needed to cover a disk around the bleed zone; the reported `ngen` is that count.
+The output contains whole tiles, including those crossing the bleed boundary.
+
+P1 rounds coordinates to a grid of `1e-9` times the tile edge. It checks disk
+coverage with an area tolerance of `1e-8` times the squared edge, and overlap
+with the larger of that tolerance and `1e-10` times the patch area. It fails
+explicitly if coverage would require more than 20,000 tiles. The disk is
+conservative and can require substantially more tiles than an elongated shape.
+P1 remains experimental; inspect layouts before fabrication.
 
 ## Error behavior
 

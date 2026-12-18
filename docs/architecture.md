@@ -21,7 +21,9 @@ Current runtime is CLI-first:
 - `src/penroseparquetry/p3_legacy.py`
   - P3-specific adapter around the existing engine; not an independent replacement
 - `src/penroseparquetry/p1_tiling.py`
-  - P1 tile patch generation by segment length and matching rules, including rotation
+  - P1 patch generation, rotation, and coverage and overlap checks
+- `src/penroseparquetry/p1_decomposition.py`
+  - labelled P1 prototile composition patches and decomposition
 - `src/penroseparquetry/cli.py`
   - user-facing CLI boundary and config handling
 ## Boundary rules
@@ -36,32 +38,37 @@ The following is a design direction, not a description of the current implementa
 Treat P1, P2, and P3 as independent pattern generators, with room for other aperiodic
 tilings and parquetry patterns. A generator owns its tile definitions, construction
 rules, validation, and any family-specific deflation methods; it does not depend on
-another generator's algorithms. The current P1 generator uses rule-guided placement,
-not the intended P1 deflation approach. P2 is not implemented. P3 currently uses
+another generator's algorithms. P1 uses labelled decomposition. P2 is not implemented. P3 currently uses
 the upstream-derived code in `src/penroseparquetry/penrose.py`.
 
-### P1 validation findings
+### P1 decomposition and previous findings
 
-The current placement algorithm does not ensure full coverage. For a 120 x 100 mm
+The previous placement algorithm did not ensure full coverage. For a 120 x 100 mm
 rectangle with a 5 mm border, a 10 mm bleed, a 25 mm tile edge, and the star seed,
 the inner field has area 9,900 mm²; approximately 188.391 mm² is uncovered by
 the generated tiles. This is a sample, not a bound on gaps in other layouts.
 
-The proposed P1 decomposition working draft also needs further verification before
-implementation. For its first pentagon substitution with parent edge length 100,
+An earlier P1 decomposition working draft was not used as the substitution
+specification. For its first pentagon substitution with parent edge length 100,
 the central and one corner child pentagon overlap by approximately 3,698.225 square
-units. Deduplicating tiles by center cannot remove that interior overlap. Establish
-independently verified substitution and matching rules before treating the draft as
-a valid replacement. The
+units. Deduplicating tiles by center cannot remove that interior overlap. The
 [Tilings Encyclopedia P1 entry](https://tilings.math.uni-bielefeld.de/substitution/penrose-pentagon-boat-star/)
-describes six prototiles and an inflation factor of `(3 + sqrt(5)) / 2` (φ²);
-its illustrated rule still needs to be studied and verified before implementation.
-That source alone does not establish whether a different one-step rule exists.
+describes six prototiles and an inflation factor of `(3 + sqrt(5)) / 2` (φ²).
+
+The implementation derives the six labelled composition patches from Grünbaum
+and Shephard, *Tilings and Patterns*, section 10.3, figures 10.3.2, 10.3.4 and
+10.3.5. The book also describes a distinct 1/φ semi-decomposition; the code uses
+the φ² composition patches, not that alternate method. Each step enlarges a
+patch and replaces its parent tiles with original-scale children. Parent and
+child boundaries need not coincide. The generator expands until a conservative
+disk around the requested area is covered, then validates coverage and
+non-overlap within the tolerances in the [CLI contract](cli_and_config.md).
+The selected seed is centered; `sun` denotes the pentagon seed.
 
 #### P1 pentagon construction probe
 
-A separate geometric probe supports one part of a possible P1 construction, but
-not a complete substitution rule. For a regular parent pentagon of edge length
+A prior geometric probe explored one part of the P1 construction, but was
+not itself a complete substitution rule. For a regular parent pentagon of edge length
 `L`, centered at the origin with one vertex on the positive x-axis:
 
 1. Let `φ = (1 + sqrt(5)) / 2` and child edge length `s = L / φ²`.
@@ -80,15 +87,13 @@ establish matching rules.
 
 [Dave Computes' discussion of pentagonal Penrose tilings](https://davecomputes.blogspot.com/2018/01/dave-computes-how-to-draw-penrose-tiles.html)
 describes a six-pentagon construction and distinguishes pentagons by their
-edge-sharing neighbors. Its illustrations use a distorted grid. The three
-pentagon categories and their neighborhood rules are useful leads, not yet a
-verified state-propagation specification for this generator.
+edge-sharing neighbors. Its illustrations use a distorted grid. The implemented
+rules instead use the labelled composition patches cited above.
 
-Before implementation, determine how the remaining gaps are filled across
-parent boundaries, how pentagon states and orientations propagate, and how
-all six prototiles substitute. Validate adjacent parents and repeated
-generations for coverage, overlap, valid geometry, and matching rules. The
-local six-pentagon probe alone cannot establish a valid infinite P1 tiling.
+The local six-pentagon probe alone did not establish a valid infinite P1 tiling.
+The implemented composition additionally handles all six labelled types,
+including children that extend across parent edges. Tests check adjacent
+patches, matching labels, and repeated generations.
 
 ### Responsibilities and interface
 
@@ -115,12 +120,11 @@ selection is sufficient initially; plugin discovery is not required.
    CLI/SVG contracts before changing their boundaries. Record known limitations rather
    than treating current output as proof of mathematical correctness.
 3. Separate generator-specific logic from shared layout without intentionally changing
-   existing behavior where it is valid. The existing P1 placement algorithm is not
-   working and may be replaced completely; its output and characterization counts
-   are not requirements for its replacement. Preserve existing entry points and
+   existing behavior where it is valid. The old P1 placement algorithm has been
+   replaced; its output and characterization counts were not requirements. Preserve existing entry points and
    configuration where compatible, and document intentional changes.
-4. Develop and validate family-specific algorithms independently: the intended P1
-   deflation, P2 when ready, and a P3 implementation consistent with the chosen
+4. Develop and validate family-specific algorithms independently: continue P1
+   validation, add P2 when ready, and develop a P3 implementation consistent with the chosen
    licensing approach. Test tile geometry, matching rules, coverage, and edge cases
    against independently established mathematical expectations.
 5. Add future pattern generators through the same general interface, expanding it

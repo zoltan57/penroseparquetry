@@ -378,7 +378,7 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     requested_edge = spec.tile_edge if spec.tile_edge is not None else resolve_tile_edge(spec, field)
     min_edge = spec.min_tile_edge if spec.min_tile_edge is not None else default_min_edge(spec.units)
 
-    raw_tiles, effective_edge, effective_layers = generate_p1_by_segment(
+    raw_tiles, effective_edge, effective_generations = generate_p1_by_segment(
         segment_length=requested_edge,
         target_radius=max_r,
         seed_kind=spec.seed_kind,
@@ -389,4 +389,4 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles, spec.tile_colors, field, bleed_zone
     )
-    return pieces, interior_count, overlap_count, effective_edge, effective_layers
+    return pieces, interior_count, overlap_count, effective_edge, effective_generations

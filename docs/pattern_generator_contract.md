@@ -66,8 +66,8 @@ silently repair geometry if that would change the intended pattern.
 First characterize current P1 and P3 output, CLI behavior, and SVG output separately
 from mathematical correctness. Then introduce the boundary around existing behavior,
 preserving public entry points and configuration unless a change is agreed and
-documented. The current P1 placement algorithm does not establish P1 deflation
-correctness; P2 is not implemented. Existing generators do not yet promise all
+documented. P1 now uses labelled P1 decomposition and checks coverage and
+overlap; P2 is not implemented. Existing generators do not yet promise all
 the proposed coverage and error guarantees above.
 
 The current characterization suite runs with
