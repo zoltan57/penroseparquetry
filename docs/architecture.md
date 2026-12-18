@@ -67,8 +67,12 @@ Grünbaum and Shephard, *Tilings and Patterns*, section 10.3, figures 10.3.10,
 10.3.14 and 10.3.19. Each φ-scale step subdivides triangular halves, completes
 children across their symmetry axes, and deduplicates shared tiles. It starts
 from a centered five-kite sun or five-dart star. Geometry tests check side
-ratios, areas, shared vertex colors, edge-to-edge joins, coverage, and overlap.
-P2 is independent of the P1 and existing P3 generators and is experimental.
+ratios, areas, matching vertex colors through multiple generations and rotations,
+edge-to-edge joins, coverage, and overlap. For whole P2 tiles, matching vertex
+colors implement the rule shown in figure 10.3.10; the additional arrow
+condition in figure 10.3.14 applies to their triangular halves. These finite
+checks do not prove global extendability. P2 is independent of the P1 and
+existing P3 generators and is experimental.
 
 ### P1 decomposition and previous findings
 
