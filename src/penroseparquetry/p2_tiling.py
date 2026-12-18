@@ -8,15 +8,14 @@ from dataclasses import dataclass
 from typing import Literal
 
 from shapely import set_precision
-from shapely.geometry import Point, Polygon
-from shapely.geometry.base import BaseGeometry
-from shapely.ops import unary_union
+from shapely.geometry import Polygon
+
+from .penrose_workflow import PenroseRequest, generate_half_tile_patch
 
 
 _PHI = (1 + math.sqrt(5)) / 2
 _MAX_TILES = 20_000
 _GRID = 1e-9
-_ORIGIN = Point(0, 0)
 TileKind = Literal["p2_kite", "p2_dart"]
 
 
@@ -96,16 +95,6 @@ def _polygons(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygo
     return polygons
 
 
-def _validated_coverage(polygons: list[Polygon], edge: float) -> BaseGeometry:
-    if any(polygon.is_empty or not polygon.is_valid for polygon in polygons):
-        raise ValueError("P2 decomposition produced invalid tile geometry")
-    coverage = unary_union(polygons)
-    tolerance = max(edge * edge * 1e-8, coverage.area * 1e-10)
-    if sum(polygon.area for polygon in polygons) - coverage.area > tolerance:
-        raise ValueError("P2 decomposition produced overlapping tiles")
-    return coverage
-
-
 def generate_p2(
     min_edge: float,
     target_radius: float,
@@ -118,43 +107,7 @@ def generate_p2(
     The edge is the shorter side of each tile. Each generation applies a
     phi-scale P2 decomposition and completes boundary half-tiles.
     """
-    if not math.isfinite(min_edge) or min_edge <= 0:
-        raise ValueError("min_tile_edge must be finite and positive")
-    if not math.isfinite(target_radius) or target_radius <= 0:
-        raise ValueError("target_radius must be finite and positive")
-    if not math.isfinite(rotation_deg):
-        raise ValueError("rotation_deg must be finite")
-    if not isinstance(ngen, int) or ngen < 0:
-        raise ValueError("ngen must be a non-negative integer")
-    if min_edge * _GRID == 0 or min_edge * min_edge == 0 or not math.isfinite(min_edge * min_edge):
-        raise ValueError("P2 tile edge is outside the supported numeric range")
-
-    tiles = _seed(seed_kind)
-    radius = target_radius / math.cos(math.pi / 256)
-    normalized_radius = radius / min_edge
-    if not math.isfinite(normalized_radius):
-        raise ValueError("P2 layout is outside the supported numeric range")
-
-    generations = 0
-    while True:
-        coverage = _validated_coverage(_polygons(tiles, 1.0, 1 + 0j), 1.0)
-        if not coverage.covers(_ORIGIN):
-            raise ValueError("P2 decomposition has no covered area around the origin")
-        inradius = coverage.boundary.distance(_ORIGIN)
-        if inradius <= 0:
-            raise ValueError("P2 decomposition has no covered area around the origin")
-        if inradius >= normalized_radius or generations == ngen:
-            break
-        tiles = _inflate(tiles)
-        generations += 1
-
-    edge = min_edge * max(1.0, normalized_radius / inradius * (1 + 1e-8))
-    if not math.isfinite(edge * edge):
-        raise ValueError("P2 layout is outside the supported numeric range")
-    rotation = cmath.exp(1j * math.radians(rotation_deg % 360))
-    polygons = _polygons(tiles, edge, rotation)
-    coverage = _validated_coverage(polygons, edge)
-    target = _ORIGIN.buffer(radius, quad_segs=64)
-    if target.difference(coverage).area > edge * edge * 1e-8:
-        raise ValueError("P2 decomposition could not cover the requested region")
-    return [(tile.kind, polygon) for tile, polygon in zip(tiles, polygons)], edge, generations
+    return generate_half_tile_patch(
+        PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg),
+        "P2", _seed, _inflate, _polygons, lambda tile: tile.kind,
+    )

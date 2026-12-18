@@ -18,16 +18,23 @@ Current runtime is CLI-first:
   - SVG writing
 - `src/penroseparquetry/p3_tiling.py`
   - P3 marked-rhomb decomposition, rotation, and geometry checks
-- `src/penroseparquetry/penrose.py` and `src/penroseparquetry/p3_legacy.py`
-  - retained upstream-derived engine and adapter; not used by the application runtime
 - `src/penroseparquetry/p1_tiling.py`
-  - P1 patch generation, rotation, and coverage and overlap checks
-- `src/penroseparquetry/p1_decomposition.py`
-  - labelled P1 prototile composition patches and decomposition
+  - labelled P1 prototile composition, patch generation, and geometry checks
 - `src/penroseparquetry/p2_tiling.py`
   - independent P2 kite-and-dart decomposition, rotation, and geometry checks
+- `src/penroseparquetry/penrose_workflow.py`
+  - shared Penrose request validation, coverage checks, and patch-growth loop
+  - normalized half-tile workflow used by P2 and P3
 - `src/penroseparquetry/cli.py`
   - user-facing CLI boundary and config handling
+
+The generators validate the request, create a centered seed, assess the patch,
+and refine until coverage is sufficient or the generation limit is reached.
+They then scale if necessary, rotate, and validate final coverage. P1 assesses
+rotated polygons against the target disk at each step; P2 and P3 assess the
+unrotated patch's inradius, then rotate and check the final patch. Each family
+retains its own seed and decomposition rules.
+
 ## Boundary rules
 
 1. Core geometry modules must not depend on UI frameworks.
@@ -156,11 +163,11 @@ selection is sufficient initially; plugin discovery is not required.
 
 The application now uses the P3 decomposition described above instead of the
 upstream-derived engine. Its implementer had inspected the previous engine, so
-this is not a formal clean-room implementation. The legacy files remain in the
-repository and their existing provenance and licensing obligations still apply.
+this is not a formal clean-room implementation. The legacy engine and adapter have
+been removed from the current tree but remain in repository history and previous
+distributions. Their provenance and licensing obligations still apply.
 Characterization tests for the old behavior are not independent mathematical
-specifications. Removing files from the current tree would not remove previously
-published copies; consult legal advice about attribution and licensing obligations.
+specifications; consult legal advice about attribution and licensing obligations.
 
 ## Future UI direction
 

@@ -1,4 +1,4 @@
-"""Geometric checks for the P1 composition patches."""
+"""Geometric checks for P1 tiling composition patches."""
 
 import cmath
 import math
@@ -8,7 +8,7 @@ from shapely import set_precision
 from shapely.geometry import LineString, Polygon
 from shapely.ops import unary_union
 
-from penroseparquetry.p1_decomposition import (
+from penroseparquetry.p1_tiling import (
     MarkedTile,
     decompose,
     decompose_boat,

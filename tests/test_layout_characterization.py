@@ -9,6 +9,9 @@ from shapely.geometry import Point
 from shapely.ops import unary_union
 
 from penroseparquetry.layout import BorderBand, LayoutResult, LayoutSpec, build_layout, make_outer_shape
+from penroseparquetry.p1_tiling import generate_p1
+from penroseparquetry.p2_tiling import generate_p2
+from penroseparquetry.p3_tiling import generate_p3
 
 
 class LayoutCharacterizationTests(unittest.TestCase):
@@ -182,6 +185,28 @@ class LayoutCharacterizationTests(unittest.TestCase):
                     coverage = unary_union([tile.poly for tile in layout.tiles])
                     self.assertLess(layout.field.difference(coverage).area, 1e-5)
 
+    def test_generator_contract_for_both_seeds(self):
+        cases = (
+            (generate_p1, "star", 2, 86),
+            (generate_p1, "sun", 3, 271),
+            (generate_p2, "star", 3, 85),
+            (generate_p2, "sun", 2, 45),
+            (generate_p3, "star", 2, 60),
+            (generate_p3, "sun", 2, 65),
+        )
+        for generate, seed, expected_count, expected_tiles in cases:
+            with self.subTest(family=generate.__name__, seed=seed):
+                coarse, coarse_edge, coarse_count = generate(25, 70, 0, seed, 23)
+                tiles, edge, count = generate(25, 70, 8, seed, 23)
+                self.assertEqual(coarse_count, 0)
+                self.assertGreater(coarse_edge, 25)
+                self.assertEqual((edge, count, len(tiles)), (25, expected_count, expected_tiles))
+                for patch in (coarse, tiles):
+                    polygons = [polygon for _, polygon in patch]
+                    coverage = unary_union(polygons)
+                    self.assertLess(Point(0, 0).buffer(70).difference(coverage).area, 1e-5)
+                    self.assertLess(sum(poly.area for poly in polygons) - coverage.area, 1e-5)
+
     def test_oval_is_centered_and_has_requested_dimensions(self):
         oval = make_outer_shape(LayoutSpec(shape_kind="oval", width=100, height=60))
         self.assertEqual(oval.bounds, (-50.0, -30.0, 50.0, 30.0))
@@ -196,8 +221,6 @@ class LayoutCharacterizationTests(unittest.TestCase):
             ))
 
     def test_p1_rejects_invalid_generator_options(self):
-        from penroseparquetry.p1_tiling import generate_p1
-
         for kwargs in (
             {"target_radius": float("nan")},
             {"target_radius": -1},
@@ -209,6 +232,12 @@ class LayoutCharacterizationTests(unittest.TestCase):
                 generate_p1(25, **{"ngen": 2, **kwargs})
         with self.assertRaises(ValueError):
             generate_p1(0, 30, ngen=2)
+
+    def test_p1_reports_tile_limit_before_refining(self):
+        with patch("penroseparquetry.p1_tiling._MAX_TILES", 1), self.assertRaisesRegex(
+            ValueError, "P1 requested generations require more than"
+        ):
+            generate_p1(25, 70, ngen=2)
 
     def test_p2_layout_covers_bleed_with_configured_colors(self):
         result = self.layout("P2")
