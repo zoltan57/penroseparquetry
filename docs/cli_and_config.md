@@ -3,9 +3,11 @@
 ## CLI entrypoint
 
 - Package entrypoint: `penroseparquetry`
-- Root compatibility script: `run_parquetry.py`
 - Config file: `parquetry.cfg` (default when present)
 - CLI arguments override config values.
+
+The former root-level `run_parquetry.py` script has been removed. After
+installing the project, run `uv run penroseparquetry` instead.
 
 ## Key input contract
 

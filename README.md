@@ -27,20 +27,14 @@ uv sync --locked
 ### 2) Run with config defaults
 
 ```bash
-uv run python run_parquetry.py
-```
-
-This uses [parquetry.cfg](./parquetry.cfg) when present.
-You can also use the package entrypoint:
-
-```bash
 uv run penroseparquetry
 ```
 
+This uses [parquetry.cfg](./parquetry.cfg) when present.
 ### 3) Run with CLI overrides
 
 ```bash
-uv run python run_parquetry.py --shape rectangle --width 406.4 --height 406.4 --units mm --tiling-family P1 --p1-segment-length 25 --out-dir images --prefix layout
+uv run penroseparquetry --shape rectangle --width 406.4 --height 406.4 --units mm --tiling-family P1 --p1-segment-length 25 --out-dir images --prefix layout
 ```
 
 ## Outputs
@@ -61,5 +55,8 @@ Each successful run writes:
 
 ## Notes
 
+- The former root-level compatibility modules and `run_parquetry.py` have been
+  removed. Import from `penroseparquetry` or its modules and use the package
+  entrypoint shown above.
 - `P2` is listed as a planned family but is not yet implemented.
 - UI development is planned; current runtime is CLI-first.

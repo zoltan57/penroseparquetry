@@ -1,4 +1,4 @@
-from parquetry import (
+from penroseparquetry.layout import (
     BorderBand,
     LayoutSpec,
     build_layout,

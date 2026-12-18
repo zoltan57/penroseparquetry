@@ -2,6 +2,7 @@
 
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,8 +26,9 @@ class CliCharacterizationTests(unittest.TestCase):
             )
             result = subprocess.run(
                 [
-                    sys.executable,
-                    str(ROOT / "run_parquetry.py"),
+                    str(Path(sysconfig.get_path("scripts")) / (
+                        "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+                    )),
                     "--config",
                     str(config),
                     "--width",
@@ -57,6 +59,27 @@ class CliCharacterizationTests(unittest.TestCase):
                     self.assertTrue(list(root.iter(f"{SVG}path")))
                     if suffix == "borders_and_cnc":
                         self.assertEqual(root.get("width"), "140.0000mm")
+
+    def test_example_scripts_write_svgs_from_another_directory(self):
+        examples = {
+            "run_layout.py": "out",
+            "run_shape_test.py": "sq16",
+            "veneer-proto.py": "out",
+        }
+        for script, prefix in examples.items():
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as temporary_directory:
+                directory = Path(temporary_directory)
+                result = subprocess.run(
+                    [sys.executable, str(ROOT / script)],
+                    cwd=directory,
+                    capture_output=True,
+                    text=True,
+                    timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                for suffix in ("borders_and_cnc", "tiles_bleed", "combined_preview"):
+                    root = ElementTree.parse(directory / f"{prefix}_{suffix}.svg").getroot()
+                    self.assertEqual(root.tag, f"{SVG}svg")
 
 
 if __name__ == "__main__":

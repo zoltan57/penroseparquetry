@@ -4,7 +4,7 @@
 
 Current runtime is CLI-first:
 
-1. `penroseparquetry.cli` (and root wrapper `run_parquetry.py`) reads config + CLI overrides.
+1. `penroseparquetry.cli` reads config + CLI overrides through the package entrypoint.
 2. `LayoutSpec` is assembled as the typed input contract.
 3. `build_layout` generates geometry and tiled pieces.
 4. SVG writer functions produce output artifacts.
@@ -24,8 +24,8 @@ Current runtime is CLI-first:
   - P1 tile patch generation by segment length and matching rules, including rotation
 - `src/penroseparquetry/cli.py`
   - user-facing CLI boundary and config handling
-- root compatibility wrappers (`parquetry.py`, `penrose.py`, `p1_tiling.py`, `run_parquetry.py`)
-  - preserve existing root script/import usage while canonical implementation lives under `src/penroseparquetry`
+- root example scripts (`run_layout.py`, `run_shape_test.py`, `veneer-proto.py`)
+  - use package modules directly
 
 ## Boundary rules
 

@@ -17,8 +17,8 @@ Review this repository with concrete, file-based evidence and practical recommen
 
 - Python 3.12+
 - `shapely` geometry operations
-- CLI/config handling (`run_parquetry.py`, `parquetry.cfg`)
-- Core generation and SVG writing modules (`parquetry.py`, `penrose.py`, `p1_tiling.py`)
+- CLI/config handling (`src/penroseparquetry/cli.py`, `parquetry.cfg`)
+- Core generation and SVG writing modules under `src/penroseparquetry/`
 - Package entry points under `src/penroseparquetry/`
 
 ## Review Workflow

@@ -20,14 +20,14 @@ jobs:
         run: uv sync --locked
 
       - name: Compile Python sources
-        run: uv run python -m compileall src run_parquetry.py run_layout.py run_shape_test.py parquetry.py penrose.py p1_tiling.py
+        run: uv run python -m compileall src run_layout.py run_shape_test.py veneer-proto.py
 
       - name: Characterization tests
         run: uv run python -m unittest discover -s tests -v
 
       - name: SVG generation smoke test
         run: |
-          uv run python run_parquetry.py --out-dir ci_smoke --prefix smoke --shape rectangle --width 120 --height 120 --units mm --tiling-family P1 --p1-segment-length 25 --no-borders
+          uv run penroseparquetry --out-dir ci_smoke --prefix smoke --shape rectangle --width 120 --height 120 --units mm --tiling-family P1 --p1-segment-length 25 --no-borders
           test -s ci_smoke/smoke_borders_and_cnc.svg
           test -s ci_smoke/smoke_tiles_bleed.svg
           test -s ci_smoke/smoke_combined_preview.svg

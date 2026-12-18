@@ -5,7 +5,7 @@ from typing import Literal
 from shapely.geometry import Polygon, Point, box
 from shapely.affinity import scale, translate
 
-from penrose import PenroseP3, BtileL, BtileS, phi
+from penroseparquetry.penrose import PenroseP3, BtileL, BtileS, phi
 
 
 WEBSafe_LEVELS = (0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF)
