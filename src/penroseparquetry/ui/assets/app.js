@@ -1,0 +1,311 @@
+"use strict";
+
+const form = document.querySelector("#design");
+const token = document.querySelector('meta[name="dashboard-token"]').content;
+const preview = document.querySelector("#preview");
+const status = document.querySelector("#status");
+const summary = document.querySelector("#summary");
+const saveStatus = document.querySelector("#save-status");
+const saveSvg = document.querySelector("#save-svg");
+const colorDefinitions = [
+  ["P3", "thick_color", "Thick rhomb"], ["P3", "thin_color", "Thin rhomb"],
+  ["P2", "kite_color", "Kite"], ["P2", "dart_color", "Dart"],
+  ["P1", "pentagon_a_color", "Pentagon A"], ["P1", "pentagon_b_color", "Pentagon B"],
+  ["P1", "pentagon_c_color", "Pentagon C"], ["P1", "star_color", "Star"],
+  ["P1", "boat_color", "Boat"], ["P1", "diamond_color", "Diamond"],
+];
+let loaded, defaults, currentUnits, timer, lastSettings, baseView, view;
+let enabled = false, running = false, queued = false, converting = false, revision = 0;
+
+async function request(path, data) {
+  const response = await fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Dashboard-Token": token},
+    body: JSON.stringify(data),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Request failed");
+  return result;
+}
+
+function colorRow(name, label, family) {
+  const row = document.createElement("div");
+  row.className = "color-row";
+  if (family) row.dataset.family = family;
+  const textLabel = document.createElement("label");
+  textLabel.htmlFor = name;
+  textLabel.textContent = label;
+  const picker = document.createElement("input");
+  picker.type = "color";
+  picker.setAttribute("aria-label", `${label} color picker`);
+  const hex = document.createElement("input");
+  hex.type = "text";
+  hex.name = name;
+  hex.id = name;
+  hex.pattern = "#?[0-9a-fA-F]{6}";
+  hex.required = true;
+  hex.setAttribute("aria-label", `${label} hex color`);
+  const swatch = document.createElement("span");
+  swatch.className = "swatch";
+  function update() {
+    const cleaned = hex.value.trim().replace(/^#+/, "");
+    if (!/^[0-9a-f]{6}$/i.test(cleaned)) {
+      swatch.style.backgroundColor = "transparent";
+      swatch.title = "Enter a six-digit hex color";
+      return;
+    }
+    picker.value = "#" + cleaned;
+    const snapped = "#" + [0, 2, 4].map(i =>
+      (Math.round(parseInt(cleaned.slice(i, i + 2), 16) / 51) * 51)
+        .toString(16).padStart(2, "0")
+    ).join("").toUpperCase();
+    swatch.style.backgroundColor = snapped;
+    swatch.title = `Resulting color: ${snapped}`;
+    swatch.setAttribute("aria-label", `Resulting color: ${snapped}`);
+  }
+  picker.addEventListener("input", () => { hex.value = picker.value; update(); });
+  hex.addEventListener("input", update);
+  row.append(textLabel, picker, hex, swatch);
+  row.updateColor = update;
+  return row;
+}
+
+for (const [family, key, label] of colorDefinitions) {
+  document.querySelector("#colors").append(colorRow(key, label, family));
+}
+for (let index = 0; index < 3; index++) {
+  const row = document.createElement("div");
+  row.className = "border-row";
+  const label = document.createElement("label");
+  label.className = "inline";
+  const enabledInput = document.createElement("input");
+  enabledInput.type = "checkbox";
+  enabledInput.name = `border_enabled_${index}`;
+  label.append(enabledInput, ` Border ${index + 1}`);
+  const fields = document.createElement("div");
+  fields.className = "grid two";
+  const widthLabel = document.createElement("label");
+  widthLabel.textContent = "Width";
+  const width = document.createElement("input");
+  width.type = "number"; width.step = "any"; width.min = "0";
+  width.name = `border_width_${index}`;
+  widthLabel.append(width);
+  fields.append(widthLabel);
+  row.append(label, fields, colorRow(`border_color_${index}`, "Color"));
+  document.querySelector("#borders").append(row);
+}
+
+function refreshControls() {
+  const circle = form.elements.shape.value === "circle";
+  form.elements.height.disabled = circle;
+  document.querySelector("#width-label").textContent = circle ? "Diameter" : "Width";
+  for (const row of document.querySelectorAll("[data-family]")) {
+    row.hidden = row.dataset.family !== form.elements.tiling_family.value;
+  }
+  for (let i = 0; i < 3; i++) {
+    const row = document.querySelectorAll(".border-row")[i];
+    const on = form.elements[`border_enabled_${i}`].checked;
+    for (const input of row.querySelectorAll("input:not([type=checkbox])")) input.disabled = !on;
+  }
+}
+
+function setSettings(data) {
+  for (const name of ["shape", "width", "height", "units", "bleed", "min_tile_edge",
+    "ngen", "seed", "rotate", "tiling_family", ...colorDefinitions.map(row => row[1])]) {
+    form.elements[name].value = data[name] ?? "";
+  }
+  currentUnits = data.units;
+  for (let i = 0; i < 3; i++) {
+    const border = data.borders[i];
+    form.elements[`border_enabled_${i}`].checked = Boolean(border);
+    form.elements[`border_width_${i}`].value = border?.thickness ?? 0;
+    form.elements[`border_color_${i}`].value = border?.color ?? "#003300";
+  }
+  for (const row of document.querySelectorAll(".color-row")) row.updateColor();
+  document.querySelector("#out-dir").value = data.out_dir;
+  document.querySelector("#prefix").value = data.prefix;
+  refreshControls();
+}
+
+function number(name, optional = false) {
+  const value = form.elements[name].value;
+  if (value === "") {
+    if (optional) return null;
+    throw new Error(`${name.replaceAll("_", " ")} is required`);
+  }
+  const result = Number(value);
+  if (!Number.isFinite(result)) throw new Error(`${name.replaceAll("_", " ")} must be a number`);
+  return result;
+}
+
+function collect() {
+  const width = number("width");
+  const height = form.elements.shape.value === "circle" && form.elements.height.value === ""
+    ? width : number("height");
+  const data = {
+    shape: form.elements.shape.value, width, height,
+    units: currentUnits, bleed: number("bleed"), min_tile_edge: number("min_tile_edge", true),
+    ngen: number("ngen"), seed: form.elements.seed.value, rotate: number("rotate"),
+    tiling_family: form.elements.tiling_family.value, borders: [],
+    out_dir: document.querySelector("#out-dir").value,
+    prefix: document.querySelector("#prefix").value,
+  };
+  for (const [, key] of colorDefinitions) data[key] = form.elements[key].value;
+  for (let i = 0; i < 3; i++) {
+    if (form.elements[`border_enabled_${i}`].checked) {
+      data.borders.push({thickness: number(`border_width_${i}`), color: form.elements[`border_color_${i}`].value});
+    }
+  }
+  return data;
+}
+
+function invalidate() {
+  revision++;
+  saveSvg.disabled = true;
+  if (!enabled || converting) return;
+  status.textContent = "Waiting for edits to stop…";
+  clearTimeout(timer);
+  timer = setTimeout(queuePreview, 300);
+}
+
+function queuePreview() {
+  if (running) { queued = true; return; }
+  void generatePreview();
+}
+
+async function generatePreview() {
+  let settings;
+  try { settings = collect(); }
+  catch (error) { status.textContent = `Validation: ${error.message}`; return; }
+  const requestedRevision = revision;
+  running = true;
+  queued = false;
+  status.textContent = "Generating preview…";
+  try {
+    const result = await request("/api/preview", settings);
+    if (requestedRevision !== revision) return;
+    const documentSvg = new DOMParser().parseFromString(result.svg, "image/svg+xml");
+    const svg = documentSvg.documentElement;
+    if (svg.localName !== "svg") throw new Error("Invalid SVG preview");
+    const values = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+    preview.replaceChildren(document.importNode(svg, true));
+    baseView = values;
+    view = [...baseView];
+    updateView();
+    lastSettings = settings;
+    saveSvg.disabled = false;
+    const edge = `${result.requested_edge} ${result.units}${result.edge_is_default ? ", unit default" : ""}`;
+    summary.textContent = `Tile edge: ${result.edge.toPrecision(6)} ${result.units} (minimum requested: ${edge}); generations: ${result.ngen} (requested: ${result.requested_ngen}).`;
+    status.textContent = "Preview up to date.";
+  } catch (error) {
+    if (requestedRevision === revision) status.textContent = error.message;
+  } finally {
+    running = false;
+    if (queued) { queued = false; queuePreview(); }
+  }
+}
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  enabled = true;
+  revision++;
+  saveSvg.disabled = true;
+  clearTimeout(timer);
+  queuePreview();
+});
+form.addEventListener("input", event => {
+  if (event.target.name === "units") return;
+  refreshControls();
+  invalidate();
+});
+form.addEventListener("change", async event => {
+  if (event.target.name !== "units") return;
+  const targetUnits = event.target.value;
+  form.elements.units.value = currentUnits;
+  if (targetUnits === currentUnits || converting) return;
+  let settings;
+  try { settings = collect(); }
+  catch (error) { status.textContent = `Validation: ${error.message}`; return; }
+  converting = true;
+  revision++;
+  const conversionRevision = revision;
+  clearTimeout(timer);
+  saveSvg.disabled = true;
+  status.textContent = "Converting units…";
+  try {
+    const result = await request(`/api/convert-${targetUnits}`, settings);
+    if (revision !== conversionRevision) throw new Error("Settings changed during conversion; select units again.");
+    setSettings(result.settings);
+  } catch (error) {
+    status.textContent = error.message;
+  } finally {
+    converting = false;
+    if (enabled) invalidate();
+  }
+});
+
+for (const [selector, source] of [["#reset-loaded", () => loaded], ["#reset-defaults", () => defaults]]) {
+  document.querySelector(selector).addEventListener("click", () => {
+    setSettings(structuredClone(source()));
+    invalidate();
+  });
+}
+
+document.querySelector("#save-config").addEventListener("click", async () => {
+  if (!confirm("Save these settings to the configuration file?")) return;
+  try {
+    saveStatus.textContent = "Saving settings…";
+    const result = await request("/api/save-config", collect());
+    saveStatus.textContent = result.message;
+  } catch (error) { saveStatus.textContent = error.message; }
+});
+saveSvg.addEventListener("click", async () => {
+  if (!lastSettings || !confirm("Save the three SVG files? Existing files with the same names will be replaced.")) return;
+  saveSvg.disabled = true;
+  try {
+    saveStatus.textContent = "Saving SVGs…";
+    const data = {...lastSettings, out_dir: document.querySelector("#out-dir").value, prefix: document.querySelector("#prefix").value};
+    const result = await request("/api/save-svg", data);
+    saveStatus.textContent = result.message;
+  } catch (error) { saveStatus.textContent = error.message; }
+  finally { if (status.textContent === "Preview up to date.") saveSvg.disabled = false; }
+});
+
+function updateView() {
+  const svg = preview.querySelector("svg");
+  if (svg && view) svg.setAttribute("viewBox", view.join(" "));
+}
+function zoom(factor) {
+  if (!view) return;
+  const width = view[2] * factor, height = view[3] * factor;
+  view[0] += (view[2] - width) / 2; view[1] += (view[3] - height) / 2;
+  view[2] = width; view[3] = height;
+  updateView();
+}
+document.querySelector("#zoom-in").addEventListener("click", () => zoom(0.8));
+document.querySelector("#zoom-out").addEventListener("click", () => zoom(1.25));
+document.querySelector("#zoom-reset").addEventListener("click", () => { if (baseView) { view = [...baseView]; updateView(); } });
+preview.addEventListener("wheel", event => { if (view) { event.preventDefault(); zoom(event.deltaY < 0 ? 0.8 : 1.25); } }, {passive: false});
+let drag;
+preview.addEventListener("pointerdown", event => {
+  if (!view) return;
+  drag = {x: event.clientX, y: event.clientY};
+  preview.setPointerCapture(event.pointerId);
+});
+preview.addEventListener("pointermove", event => {
+  if (!drag || !view) return;
+  const rect = preview.getBoundingClientRect();
+  const scale = Math.max(view[2] / rect.width, view[3] / rect.height);
+  view[0] -= (event.clientX - drag.x) * scale;
+  view[1] -= (event.clientY - drag.y) * scale;
+  drag = {x: event.clientX, y: event.clientY};
+  updateView();
+});
+preview.addEventListener("pointerup", () => { drag = null; });
+preview.addEventListener("pointercancel", () => { drag = null; });
+
+request("/api/bootstrap", {}).then(data => {
+  loaded = data.loaded;
+  defaults = data.defaults;
+  setSettings(structuredClone(loaded));
+}).catch(error => { status.textContent = error.message; });

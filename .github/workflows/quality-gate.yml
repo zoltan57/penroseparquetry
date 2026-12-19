@@ -27,7 +27,7 @@ jobs:
 
       - name: SVG generation smoke test
         run: |
-          uv run penroseparquetry --out-dir ci_smoke --prefix smoke --shape rectangle --width 120 --height 120 --units mm --tiling-family P1 --p1-segment-length 25 --no-borders
+          uv run penroseparquetry --out-dir ci_smoke --prefix smoke --shape rectangle --width 120 --height 120 --units mm --tiling-family P1 --min-edge 25 --no-borders
           test -s ci_smoke/smoke_borders_and_cnc.svg
           test -s ci_smoke/smoke_tiles_bleed.svg
           test -s ci_smoke/smoke_combined_preview.svg

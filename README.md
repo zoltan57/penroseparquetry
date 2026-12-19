@@ -41,6 +41,34 @@ uv run penroseparquetry --shape oval --width 406.4 --height 300 --units mm --til
 `ngen` controls tile density until the minimum tile edge is reached. If height
 is omitted, it defaults to width; specify both dimensions for a non-circular oval.
 
+### Dashboard
+
+```bash
+uv run penroseparquetry-ui
+```
+
+The local dashboard opens in a browser and uses `parquetry.cfg` from the working
+directory when present. Pass `--config path` to load a different file, or
+`--no-browser` to print the local URL instead. Stop the server with Ctrl+C.
+It listens only on `127.0.0.1`; keep it running while using the dashboard.
+
+Select **Generate** to start the preview. Subsequent edits regenerate it after a
+short pause; the last successful image remains visible during generation or
+errors. Use the mouse wheel or zoom buttons and drag to pan. Circle width is
+the diameter, and changing units converts dimensions, including the minimum
+edge and border widths. Hex colors can be entered with or without `#`; swatches
+show the web-safe colors actually used.
+The summary reports the effective edge and generation count.
+
+**Save three SVGs** writes to the selected relative folder under the working
+directory, using the same filename templates as the CLI. Existing files with
+matching names are replaced after confirmation. **Save settings to config** is a
+separate confirmed action; it preserves existing comments and other sections.
+Reset restores the settings loaded on startup; Restore defaults uses the CLI
+defaults. For safety, the dashboard requires a relative output folder inside
+the working directory; existing configurations with absolute output folders
+must be changed to a relative folder before opening the dashboard.
+
 ## Outputs
 
 By default, the prefix is the shape followed by its width (for example,
@@ -66,4 +94,3 @@ Each successful run writes:
 - The former root-level compatibility modules and `run_parquetry.py` have been
   removed. Import from `penroseparquetry` or its modules and use the package
   entrypoint shown above.
-- UI development is planned; current runtime is CLI-first.

@@ -271,17 +271,8 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> None:
-    parser = build_parser()
-    args = parser.parse_args()
-
-    try:
-        cfg = load_cfg(getattr(args, "config", None))
-    except ValueError as exc:
-        parser.error(str(exc))
-
-    # Start with code defaults, apply .cfg values, then apply explicit CLI overrides
-    merged: dict[str, Any] = {
+def default_settings() -> dict[str, Any]:
+    return {
         "tiling_family": "P3",
         "shape": "rectangle",
         "width": 406.4,
@@ -310,12 +301,7 @@ def main() -> None:
         "out_dir": Path("images"),
         "prefix": None,
     }
-    merged.update(cfg)
-
-    for key, val in vars(args).items():
-        if key != "config" and key != "no_borders":
-            merged["borders" if key == "border" else key] = val
-
+def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
     units = merged["units"]
     width = float(merged["width"])
     height = float(merged["height"]) if merged["height"] is not None else width
@@ -325,14 +311,12 @@ def main() -> None:
         else (10.0 if units == "mm" else 0.375)
     )
 
-    if args.no_borders:
-        borders: list[BorderBand] = []
-    elif merged["borders"] is not None:
+    if merged["borders"] is not None:
         borders = list(merged["borders"])
     else:
         borders = [BorderBand(25.4 if units == "mm" else 1.0, "#003300")]
 
-    spec = LayoutSpec(
+    return LayoutSpec(
         shape_kind=merged["shape"],
         width=width,
         height=height,
@@ -358,6 +342,26 @@ def main() -> None:
         },
     )
 
+
+def main() -> None:
+    parser = build_parser()
+    args = parser.parse_args()
+
+    try:
+        cfg = load_cfg(getattr(args, "config", None))
+    except ValueError as exc:
+        parser.error(str(exc))
+
+    merged = default_settings()
+    merged.update(cfg)
+    for key, val in vars(args).items():
+        if key != "config" and key != "no_borders":
+            merged["borders" if key == "border" else key] = val
+    if args.no_borders:
+        merged["borders"] = []
+
+    spec = layout_spec_from_settings(merged)
+    units = spec.units
     out_dir = Path(merged["out_dir"])
     try:
         prefix = resolve_filename_prefix(

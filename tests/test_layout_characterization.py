@@ -1,14 +1,29 @@
 """Characterize current output, not the mathematical correctness of the tilings."""
 
+import tempfile
 import unittest
+from pathlib import Path
 from typing import Literal
 from unittest.mock import patch
+from xml.etree import ElementTree
 
 from shapely.affinity import rotate
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
-from penroseparquetry.layout import BorderBand, LayoutResult, LayoutSpec, build_layout, make_outer_shape
+from penroseparquetry.layout import (
+    BorderBand,
+    LayoutResult,
+    LayoutSpec,
+    build_layout,
+    make_outer_shape,
+    render_border_and_cnc_svg,
+    render_combined_preview_svg,
+    render_tiles_bleed_svg,
+    write_border_and_cnc_svg,
+    write_combined_preview_svg,
+    write_tiles_bleed_svg,
+)
 from penroseparquetry.p1_tiling import generate_p1
 from penroseparquetry.p2_tiling import generate_p2
 from penroseparquetry.p3_tiling import generate_p3
@@ -247,6 +262,52 @@ class LayoutCharacterizationTests(unittest.TestCase):
             {tile.tile_type: tile.color for tile in result.tiles},
             {"p2_kite": "#003366", "p2_dart": "#FFCC00"},
         )
+
+    def test_svg_renderers_match_file_exports(self):
+        spec = LayoutSpec(
+            shape_kind="rectangle",
+            width=120,
+            height=100,
+            units="mm",
+            borders=[BorderBand(5, "#003300")],
+            bleed_margin=10,
+            min_tile_edge=25,
+            ngen=4,
+            tiling_family="P3",
+        )
+        result = build_layout(spec)
+        renderers_and_writers = (
+            ("borders", render_border_and_cnc_svg, write_border_and_cnc_svg),
+            ("tiles", render_tiles_bleed_svg, write_tiles_bleed_svg),
+            ("preview", render_combined_preview_svg, write_combined_preview_svg),
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            for name, renderer, writer in renderers_and_writers:
+                with self.subTest(svg=name):
+                    rendered = renderer(spec, result)
+                    ElementTree.fromstring(rendered)
+                    output_path = Path(temporary_directory) / f"{name}.svg"
+                    writer(str(output_path), spec, result)
+                    with output_path.open(encoding="utf-8") as file:
+                        self.assertEqual(file.read(), rendered)
+
+    def test_svg_writers_preserve_existing_files_when_rendering_fails(self):
+        spec = LayoutSpec(shape_kind="rectangle", width=120, height=100)
+        result = build_layout(spec)
+        writers = (
+            ("render_border_and_cnc_svg", write_border_and_cnc_svg),
+            ("render_tiles_bleed_svg", write_tiles_bleed_svg),
+            ("render_combined_preview_svg", write_combined_preview_svg),
+        )
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "existing.svg"
+            for renderer, writer in writers:
+                with self.subTest(renderer=renderer):
+                    path.write_text("existing", encoding="utf-8")
+                    with patch(f"penroseparquetry.layout.{renderer}", side_effect=ValueError("render")):
+                        with self.assertRaisesRegex(ValueError, "render"):
+                            writer(str(path), spec, result)
+                    self.assertEqual(path.read_text(encoding="utf-8"), "existing")
 
 
 if __name__ == "__main__":

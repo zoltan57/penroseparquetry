@@ -2,12 +2,12 @@
 
 ## Runtime shape
 
-Current runtime is CLI-first:
+The CLI and local browser dashboard share the same layout pipeline:
 
 1. `penroseparquetry.cli` reads config + CLI overrides through the package entrypoint.
 2. `LayoutSpec` is assembled as the typed input contract.
 3. `build_layout` generates geometry and tiled pieces.
-4. SVG writer functions produce output artifacts.
+4. SVG renderer functions produce in-memory SVG payloads; file-writer helpers persist them as output artifacts.
 
 ## Module responsibilities
 
@@ -15,7 +15,7 @@ Current runtime is CLI-first:
   - core layout data models (`LayoutSpec`, `LayoutResult`, `TilePiece`)
   - shape and border construction
   - tile generation orchestration (P1/P2/P3)
-  - SVG writing
+  - SVG rendering (in-memory) and SVG writing helpers
 - `src/penroseparquetry/p3_tiling.py`
   - P3 marked-rhomb decomposition, rotation, and geometry checks
 - `src/penroseparquetry/p1_tiling.py`
@@ -26,7 +26,10 @@ Current runtime is CLI-first:
   - shared Penrose request validation, coverage checks, and patch-growth loop
   - normalized half-tile workflow used by P2 and P3
 - `src/penroseparquetry/cli.py`
-  - user-facing CLI boundary and config handling
+  - user-facing CLI boundary, shared defaults, and config handling
+- `src/penroseparquetry/ui/`
+  - local loopback HTTP boundary and browser dashboard
+  - dashboard input conversion, explicit config persistence, and SVG exports
 
 The generators validate the request, create a centered seed, assess the patch,
 and refine until coverage is sufficient or the generation limit is reached.
@@ -39,7 +42,7 @@ retains its own seed and decomposition rules.
 
 1. Core geometry modules must not depend on UI frameworks.
 2. CLI/module boundary handles user input normalization and error display.
-3. Future UI should call core layout/generation APIs rather than duplicating algorithms.
+3. UI code calls core layout/generation APIs rather than duplicating algorithms.
 
 ## Planned pattern-generator architecture
 
@@ -173,10 +176,38 @@ distributions. Their provenance and licensing obligations still apply.
 Characterization tests for the old behavior are not independent mathematical
 specifications; consult legal advice about attribution and licensing obligations.
 
-## Future UI direction
+## Local dashboard
 
-Planned UI should layer on top of existing core contracts:
+The dashboard serves static assets on loopback with a per-process request token
+and checks request origin and host. It binds to an automatically chosen port by
+default. The browser debounces edits, serializes preview requests, and ignores
+obsolete responses; the server serializes geometry generation. SVG/config
+writes are separate explicit actions. Dashboard output folders must resolve
+inside the working directory. Config saving preserves comments and unrelated
+sections. The CLI remains independently usable.
 
-- collect and validate user inputs
-- call `LayoutSpec` + `build_layout`
-- expose generated SVG artifacts and summaries
+Framework-neutral building blocks remain available:
+
+- `ui.dashboard.DashboardState` wraps editable `LayoutSpec` values.
+  `to_layout_spec()` validates and copies them, using width as diameter and
+  height for a circle while retaining the stored height in the dashboard state.
+  `with_units()` returns a converted copy, including borders, bleed, and the
+  minimum edge. When the edge was implicit, conversion makes its original
+  unit-specific default explicit so the physical design does not change.
+- `ui.preview.PreviewService` coordinates preview requests on one UI thread.
+  Before `generate()`, edits do not schedule previews. `generate()` returns an
+  immediate request; `edit(state, now)` returns a debounced request with a
+  `ready_at` deadline (default delay 0.3 seconds). The caller uses the same
+  monotonic clock for `edit()` and `start()`, schedules the timer, and only
+  sends a request returned by `start()` to a worker. Run `render_preview()` on
+  that worker, then report success or failure on the UI thread through
+  `succeed()` or `fail()`. Obsolete requests cannot replace current state.
+  The service retains the last successful image during pending, running, and
+  failed requests. The image includes its request spec, layout result (including
+  effective edge and generation count), and combined SVG.
+
+`PreviewService` is a scheduler-neutral contract for potential future clients;
+the browser implements its own debounce and stale-response handling and calls
+the shared `render_preview()` function. The caller owns timer and worker
+lifecycle and must surface failures. Requests snapshot dashboard state; callers
+must not mutate returned requests.

@@ -1,0 +1,138 @@
+import http.client
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+from penroseparquetry.cli import load_cfg
+from penroseparquetry.ui.server import DashboardServer
+from penroseparquetry.ui.settings import settings_from_config
+
+
+class DashboardServerTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory()
+        self.root = Path(self.temporary.name)
+        self.config = self.root / "parquetry.cfg"
+        self.config.write_text(
+            "# Keep this comment\n[layout]\nshape = rectangle\nwidth = 120\nheight = 80\n"
+            "min_tile_edge = 25\nngen = 2\n[borders]\nborder_1 = 5:#8B4513\n"
+            "[output]\nout_dir = images\nprefix = [shape][width]\n"
+            "[other]\ncustom = keep\n",
+            encoding="utf-8",
+        )
+        self.server = DashboardServer(self.root, self.config)
+        self.thread = threading.Thread(target=self.server.serve_forever)
+        self.thread.start()
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.thread.join()
+        self.server.server_close()
+        self.temporary.cleanup()
+
+    def post(self, endpoint, data, *, origin=None, token=None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
+        try:
+            connection.request(
+                "POST", endpoint, body=json.dumps(data),
+                headers={
+                    "Content-Type": "application/json",
+                    "Origin": self.origin if origin is None else origin,
+                    "X-Dashboard-Token": self.server.token if token is None else token,
+                },
+            )
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()
+
+    def test_preview_conversion_and_explicit_saves(self):
+        status, bootstrap = self.post("/api/bootstrap", {})
+        self.assertEqual(status, 200)
+        settings = bootstrap["loaded"]
+        self.assertEqual(settings["width"], 120)
+        before = self.config.read_text(encoding="utf-8")
+        status, image = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, image)
+        self.assertEqual(ElementTree.fromstring(image["svg"]).tag, "{http://www.w3.org/2000/svg}svg")
+        self.assertLessEqual(image["ngen"], settings["ngen"])
+        self.assertEqual(self.config.read_text(encoding="utf-8"), before)
+        self.assertFalse((self.root / "images").exists())
+
+        settings["min_tile_edge"] = None
+        status, default_image = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, default_image)
+        self.assertEqual(default_image["requested_edge"], 25)
+        self.assertTrue(default_image["edge_is_default"])
+        settings["min_tile_edge"] = 25
+
+        status, converted = self.post("/api/convert-in", settings)
+        self.assertEqual(status, 200, converted)
+        self.assertAlmostEqual(converted["settings"]["width"], 120 / 25.4)
+        self.assertAlmostEqual(converted["settings"]["borders"][0]["thickness"], 5 / 25.4)
+
+        status, response = self.post("/api/save-svg", settings)
+        self.assertEqual(status, 200, response)
+        for suffix in ("borders_and_cnc", "tiles_bleed", "combined_preview"):
+            path = self.root / "images" / f"rectangle120_{suffix}.svg"
+            self.assertEqual(ElementTree.parse(path).getroot().tag, "{http://www.w3.org/2000/svg}svg")
+        self.assertEqual(self.config.read_text(encoding="utf-8"), before)
+
+        settings["width"] = 150
+        status, response = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, response)
+        saved = self.config.read_text(encoding="utf-8")
+        self.assertIn("# Keep this comment", saved)
+        self.assertIn("custom = keep", saved)
+        self.assertEqual(load_cfg(self.config)["width"], 150)
+        self.assertEqual(load_cfg(self.config)["borders"][0].color, "#8B4513")
+
+    def test_circle_config_has_usable_height_when_disabled_height_is_invalid(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        settings.update(shape="circle", height=0)
+        status, response = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, response)
+        self.assertEqual(load_cfg(self.config)["height"], settings["width"])
+
+    def test_hashless_colors_load_preview_and_save_without_changing_palette(self):
+        config = self.config.read_text(encoding="utf-8").replace("#8B4513", "8B4513")
+        self.config.write_text(config + "\n[p3]\nthick_color = abcdef\n", encoding="utf-8")
+        settings = settings_from_config(self.config)
+        self.assertEqual(settings["thick_color"], "#abcdef")
+        self.assertEqual(settings["borders"][0]["color"], "#8B4513")
+        settings["thin_color"] = "808080"
+        status, preview = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, preview)
+        self.assertIn('fill="#99CCFF"', preview["svg"])
+        self.assertIn('fill="#999999"', preview["svg"])
+        status, response = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, response)
+        saved = load_cfg(self.config)
+        self.assertEqual(saved["thick_color"], "#abcdef")
+        self.assertEqual(saved["thin_color"], "#808080")
+        self.assertEqual(saved["borders"][0].color, "#8B4513")
+
+    def test_rejects_bad_input_paths_and_cross_origin_requests(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        self.assertEqual(self.post("/api/preview", settings, origin="http://evil.example")[0], 403)
+        self.assertEqual(self.post("/api/preview", settings, token="wrong")[0], 403)
+        for folder in ("../outside", str(self.root), "bad\n[layout]", "bad\u2028[layout]"):
+            with self.subTest(folder=folder):
+                settings["out_dir"] = folder
+                self.assertEqual(self.post("/api/save-svg", settings)[0], 400)
+                self.assertEqual(self.post("/api/save-config", settings)[0], 400)
+        settings["out_dir"] = "images"
+        settings["prefix"] = "../escape"
+        self.assertEqual(self.post("/api/save-svg", settings)[0], 400)
+        settings["prefix"] = "safe"
+        settings["width"] = -1
+        self.assertEqual(self.post("/api/preview", settings)[0], 400)
+        self.assertFalse((self.root / "images").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -231,7 +231,7 @@ def poly_to_svg_d(poly: Polygon) -> str:
     return d
 
 
-def write_border_and_cnc_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+def render_border_and_cnc_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     u = spec.units
     pad = 10.0 if u == "mm" else 0.25
     stroke_cnc = 0.4 if u == "mm" else 0.015
@@ -256,11 +256,16 @@ def write_border_and_cnc_svg(filename: str, spec: LayoutSpec, result: LayoutResu
         "  </g>",
         "</g>\n</svg>",
     ])
+    return "\n".join(lines)
+
+
+def write_border_and_cnc_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+    svg = render_border_and_cnc_svg(spec, result)
     with open(filename, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write(svg)
 
 
-def write_tiles_bleed_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+def render_tiles_bleed_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     u = spec.units
     pad = 10.0 if u == "mm" else 0.25
     stroke_tile = 0.2 if u == "mm" else 0.008
@@ -280,8 +285,13 @@ def write_tiles_bleed_svg(filename: str, spec: LayoutSpec, result: LayoutResult)
         "  </g>",
         "</g>\n</svg>",
     ])
+    return "\n".join(lines)
+
+
+def write_tiles_bleed_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+    svg = render_tiles_bleed_svg(spec, result)
     with open(filename, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write(svg)
 
 
 def _svg_header(bounds, pad: float, units: str) -> list[str]:
@@ -297,7 +307,7 @@ def _svg_header(bounds, pad: float, units: str) -> list[str]:
     ]
 
 
-def write_combined_preview_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+def render_combined_preview_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     u = spec.units
     pad = 20.0 if u == "mm" else 0.75
     stroke_cnc = 0.4 if u == "mm" else 0.015
@@ -341,9 +351,14 @@ def write_combined_preview_svg(filename: str, spec: LayoutSpec, result: LayoutRe
         "  </g>",
         "</g>\n</svg>",
     ])
+    return "\n".join(lines)
 
+
+def write_combined_preview_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+    svg = render_combined_preview_svg(spec, result)
     with open(filename, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+        f.write(svg)
+
 
 def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
