@@ -77,7 +77,11 @@ class DashboardServerTests(unittest.TestCase):
 
         status, response = self.post("/api/save-svg", settings)
         self.assertEqual(status, 200, response)
-        for suffix in ("borders_and_cnc", "tiles_bleed", "combined_preview"):
+        self.assertEqual(
+            {path.name for path in (self.root / "images").glob("*.svg")},
+            {f"rectangle120_{suffix}.svg" for suffix in ("borders", "tiles_bleed", "combined_preview")},
+        )
+        for suffix in ("borders", "tiles_bleed", "combined_preview"):
             path = self.root / "images" / f"rectangle120_{suffix}.svg"
             self.assertEqual(ElementTree.parse(path).getroot().tag, "{http://www.w3.org/2000/svg}svg")
         self.assertEqual(self.config.read_text(encoding="utf-8"), before)

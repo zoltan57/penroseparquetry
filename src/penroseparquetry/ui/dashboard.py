@@ -5,7 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Literal
 
-from ..layout import LayoutSpec, resolve_min_tile_edge, snap_websafe
+from ..layout import LayoutSpec, resolve_min_tile_edge, snap_websafe, validate_bleed_margin
 
 
 @dataclass
@@ -28,8 +28,7 @@ class DashboardState:
             spec.height = spec.width
         if not math.isfinite(spec.height) or spec.height <= 0:
             raise ValueError("Height must be finite and positive")
-        if not math.isfinite(spec.bleed_margin) or spec.bleed_margin < 0:
-            raise ValueError("Bleed must be finite and non-negative")
+        validate_bleed_margin(spec.bleed_margin)
         if not math.isfinite(spec.rotation_deg):
             raise ValueError("Rotation must be finite")
         if not isinstance(spec.ngen, int) or spec.ngen < 0:

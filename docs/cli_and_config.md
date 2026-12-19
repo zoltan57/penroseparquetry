@@ -6,17 +6,14 @@
 - Config file: `parquetry.cfg` (default when present)
 - CLI arguments override config values.
 
-The former root-level `run_parquetry.py` script has been removed. After
-installing the project, run `uv run penroseparquetry` instead.
-
 ## Key input contract
 
 - `shape`: `circle` | `oval` | `rectangle`
-- `tiling-family`: `P3` | `P2` | `P1` (all three are experimental)
+- `tiling-family`: `P3` | `P2` | `P1`
 - `units`: `mm` | `in`
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
-- `bleed` >= 0
+- `bleed` must be finite and >= 0
 - `ngen` >= 0: requested decomposition generations; fewer are used if the
   minimum edge has already been reached
 - `min_tile_edge` > 0: minimum physical tile edge, set with `--min-edge`
@@ -32,11 +29,6 @@ count. The minimum is a floor, not a value that changes during generation;
 the actual edge can be larger when the requested generations are insufficient
 to reach it. Height defaults to width when omitted, so an oval requires unequal
 width and height to appear non-circular.
-
-The former `tile_edge`, P1 `segment_length`, `scale_with_shape`, and
-`shape_edge_divisor` config settings and their CLI flags have been removed.
-Remove them from existing configs and set `ngen` and `min_tile_edge` instead;
-nonblank legacy settings are rejected rather than ignored.
 
 ## Output contract
 
@@ -65,7 +57,7 @@ template, and an empty config prefix retains the default.
 
 Each successful run writes:
 
-1. `<prefix>_borders_and_cnc.svg`
+1. `<prefix>_borders.svg`
 2. `<prefix>_tiles_bleed.svg`
 3. `<prefix>_combined_preview.svg`
 
@@ -87,7 +79,7 @@ coverage with an area tolerance of `1e-8` times the squared edge, and overlap
 with the larger of that tolerance and `1e-10` times the patch area. It fails
 explicitly if the requested generations would require more than 20,000 tiles. The disk is
 conservative and can require substantially more tiles than an elongated shape.
-P1 remains experimental; inspect layouts before fabrication.
+Inspect layouts before fabrication.
 
 P2 begins with five kites (`sun`) or five darts (`star`) around the center.
 Its triangle-based decomposition completes boundary halves to produce whole
@@ -96,16 +88,13 @@ same conservative bleed-zone disk as P1. Its coordinates are rounded to a grid
 of `1e-9` times the shorter tile edge; candidate tiles are deduplicated at
 `1e-7` of that edge. Coverage and overlap use the same area tolerances as P1,
 and generation stops with an explicit error above 20,000 tiles. Set
-`kite_color` and `dart_color` in the `[p2]` config section. P2 is experimental;
-inspect layouts before fabrication.
+`kite_color` and `dart_color` in the `[p2]` config section.
 
 P3 decomposes marked triangular halves and completes them into whole thick and
 thin rhombs. Both `sun` and `star` start with five thick rhombs around the
 center, but use different vertex markings, producing different patterns after
-decomposition. Their appearance and effective generation counts can differ
-from the legacy generator. P3 uses the same conservative bleed-zone disk,
+decomposition. P3 uses the same conservative bleed-zone disk,
 precision grid, coverage and overlap tolerances, and 20,000-tile limit as P2.
-P3 is experimental; inspect layouts before fabrication.
 
 ## Error behavior
 

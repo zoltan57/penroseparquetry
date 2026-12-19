@@ -4,7 +4,7 @@
 
 The CLI and local browser dashboard share the same layout pipeline:
 
-1. `penroseparquetry.cli` reads config + CLI overrides through the package entrypoint.
+1. The CLI or dashboard reads configuration and applies user-supplied settings.
 2. `LayoutSpec` is assembled as the typed input contract.
 3. `build_layout` generates geometry and tiled pieces.
 4. SVG renderer functions produce in-memory SVG payloads; file-writer helpers persist them as output artifacts.
@@ -46,9 +46,10 @@ retains its own seed and decomposition rules.
 
 ## Planned pattern-generator architecture
 
-The following is a design direction, not a description of the current implementation.
-Treat P1, P2, and P3 as independent pattern generators, with room for other aperiodic
-tilings and parquetry patterns. A generator owns its tile definitions, construction
+The common generator interface and responsibilities below are a design direction;
+the decomposition sections describe the current implementations. Treat P1, P2,
+and P3 as independent pattern generators, with room for other aperiodic tilings
+and parquetry patterns. A generator owns its tile definitions, construction
 rules, validation, and any family-specific deflation methods; it does not depend on
 another generator's algorithms. P1 uses labelled decomposition; P2 and P3 each
 use their own triangular half-tiles.
@@ -61,7 +62,7 @@ and 10.3.16. Each φ-scale step subdivides triangular halves, completes rhombs
 across their axes, and deduplicates shared tiles. Both seeds consist of five
 thick rhombs; their different vertex markings lead to distinct substitutions.
 Tests check rhomb geometry, vertex colors, matching arrow directions, shared
-edges, coverage, and overlap. P3 is experimental.
+edges, coverage, and overlap.
 
 ### P2 decomposition
 
@@ -75,20 +76,11 @@ edge-to-edge joins, coverage, and overlap. For whole P2 tiles, matching vertex
 colors implement the rule shown in figure 10.3.10; the additional arrow
 condition in figure 10.3.14 applies to their triangular halves. These finite
 checks do not prove global extendability. P2 is independent of the P1 and
-existing P3 generators and is experimental.
+P3 generators.
 
-### P1 decomposition and previous findings
+### P1 decomposition
 
-The previous placement algorithm did not ensure full coverage. For a 120 x 100 mm
-rectangle with a 5 mm border, a 10 mm bleed, a 25 mm tile edge, and the star seed,
-the inner field has area 9,900 mm²; approximately 188.391 mm² is uncovered by
-the generated tiles. This is a sample, not a bound on gaps in other layouts.
-
-An earlier P1 decomposition working draft was not used as the substitution
-specification. For its first pentagon substitution with parent edge length 100,
-the central and one corner child pentagon overlap by approximately 3,698.225 square
-units. Deduplicating tiles by center cannot remove that interior overlap. The
-[Tilings Encyclopedia P1 entry](https://tilings.math.uni-bielefeld.de/substitution/penrose-pentagon-boat-star/)
+The [Tilings Encyclopedia P1 entry](https://tilings.math.uni-bielefeld.de/substitution/penrose-pentagon-boat-star/)
 describes six prototiles and an inflation factor of `(3 + sqrt(5)) / 2` (φ²).
 
 The implementation derives the six labelled composition patches from Grünbaum
@@ -102,35 +94,9 @@ conservative disk around the requested area, and validates coverage and
 non-overlap within the tolerances in the [CLI contract](cli_and_config.md).
 The selected seed is centered; `sun` denotes the pentagon seed.
 
-#### P1 pentagon construction probe
-
-A prior geometric probe explored one part of the P1 construction, but was
-not itself a complete substitution rule. For a regular parent pentagon of edge length
-`L`, centered at the origin with one vertex on the positive x-axis:
-
-1. Let `φ = (1 + sqrt(5)) / 2` and child edge length `s = L / φ²`.
-2. Place a regular pentagon of edge `s` at the origin, rotated 180 degrees
-   relative to the parent.
-3. Place five regular pentagons of edge `s`, oriented like the parent, at
-   distance `s / tan(36°)` from the origin, at angles `0°, 72°, 144°, 216°,
-   288°`.
-
-For `L = 100`, a Shapely probe found no meaningful area outside the parent or
-interior overlap among the six children (both below `1e-8` square units). The
-parent area is approximately 17,204.774 square units, but the six pentagons
-leave approximately 2,143.918 square units uncovered. This corrects the
-overlapping placement in the working draft; it does not fill the gaps or
-establish matching rules.
-
-[Dave Computes' discussion of pentagonal Penrose tilings](https://davecomputes.blogspot.com/2018/01/dave-computes-how-to-draw-penrose-tiles.html)
-describes a six-pentagon construction and distinguishes pentagons by their
-edge-sharing neighbors. Its illustrations use a distorted grid. The implemented
-rules instead use the labelled composition patches cited above.
-
-The local six-pentagon probe alone did not establish a valid infinite P1 tiling.
-The implemented composition additionally handles all six labelled types,
-including children that extend across parent edges. Tests check adjacent
-patches, matching labels, and repeated generations.
+The composition handles all six labelled types, including children that extend
+across parent edges. Tests check adjacent patches, matching labels, and repeated
+generations; finite checks do not prove global extendability.
 
 ### Responsibilities and interface
 
@@ -142,39 +108,31 @@ patches, matching labels, and repeated generations.
   bleed region, and translate generated tiles into the layout result. Keep general
   geometry utilities shared only when they are genuinely independent of pattern rules.
 - **Presentation and export:** apply colors and write SVGs outside the generators.
-  CLI and future UI code should use the same layout interface.
+  CLI and UI code should use the same layout interface.
 
 See the [proposed generator contract](pattern_generator_contract.md) for request,
 result, coverage, and open design decisions. Do not require every future pattern to
 use Penrose terminology, deflation, or the same configuration parameters. Static
 selection is sufficient initially; plugin discovery is not required.
 
-### Migration plan
+### Future work
 
 1. Define and document the common request/result contract and coverage expectations,
    retaining room for pattern-specific options.
-2. Establish focused regression checks for existing P1 and P3 behavior and the
-   CLI/SVG contracts before changing their boundaries. Record known limitations rather
-   than treating current output as proof of mathematical correctness.
-3. Separate generator-specific logic from shared layout without intentionally changing
-   existing behavior where it is valid. The old P1 placement algorithm has been
-   replaced; its output and characterization counts were not requirements. Preserve existing entry points and
-   configuration where compatible, and document intentional changes.
+2. Maintain focused regression checks for the CLI/SVG contracts and all tiling
+   families, without treating output as proof of mathematical correctness.
+3. Keep generator-specific logic separate from shared layout.
 4. Continue validating the family-specific algorithms. Test tile geometry,
    matching rules, coverage, and edge cases
    against independently established mathematical expectations.
 5. Add future pattern generators through the same general interface, expanding it
    only when a concrete pattern requires it.
 
-### P3 provenance decision
+### P3 provenance
 
-The application now uses the P3 decomposition described above instead of the
-upstream-derived engine. Its implementer had inspected the previous engine, so
-this is not a formal clean-room implementation. The legacy engine and adapter have
-been removed from the current tree but remain in repository history and previous
-distributions. Their provenance and licensing obligations still apply.
-Characterization tests for the old behavior are not independent mathematical
-specifications; consult legal advice about attribution and licensing obligations.
+The P3 implementation was developed with exposure to third-party source code;
+it is not a formal clean-room implementation. Consult legal advice about
+attribution and licensing obligations.
 
 ## Local dashboard
 

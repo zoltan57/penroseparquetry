@@ -11,16 +11,15 @@ from shapely.affinity import rotate
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
+from penroseparquetry import render_borders_svg, write_borders_svg
 from penroseparquetry.layout import (
     BorderBand,
     LayoutResult,
     LayoutSpec,
     build_layout,
     make_outer_shape,
-    render_border_and_cnc_svg,
     render_combined_preview_svg,
     render_tiles_bleed_svg,
-    write_border_and_cnc_svg,
     write_combined_preview_svg,
     write_tiles_bleed_svg,
 )
@@ -277,7 +276,7 @@ class LayoutCharacterizationTests(unittest.TestCase):
         )
         result = build_layout(spec)
         renderers_and_writers = (
-            ("borders", render_border_and_cnc_svg, write_border_and_cnc_svg),
+            ("borders", render_borders_svg, write_borders_svg),
             ("tiles", render_tiles_bleed_svg, write_tiles_bleed_svg),
             ("preview", render_combined_preview_svg, write_combined_preview_svg),
         )
@@ -295,7 +294,7 @@ class LayoutCharacterizationTests(unittest.TestCase):
         spec = LayoutSpec(shape_kind="rectangle", width=120, height=100)
         result = build_layout(spec)
         writers = (
-            ("render_border_and_cnc_svg", write_border_and_cnc_svg),
+            ("render_borders_svg", write_borders_svg),
             ("render_tiles_bleed_svg", write_tiles_bleed_svg),
             ("render_combined_preview_svg", write_combined_preview_svg),
         )

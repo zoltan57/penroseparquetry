@@ -103,9 +103,15 @@ def make_outer_shape(spec: LayoutSpec) -> Polygon:
     raise ValueError(f"Unsupported shape_kind: {spec.shape_kind}")
 
 
+def validate_bleed_margin(bleed: float) -> None:
+    if not math.isfinite(bleed) or bleed < 0:
+        raise ValueError("Bleed must be finite and non-negative")
+
+
 def build_borders_and_field(spec: LayoutSpec):
     if not (0 <= len(spec.borders) <= 3):
         raise ValueError("Supports between 0 and 3 border bands")
+    validate_bleed_margin(spec.bleed_margin)
 
     outer = make_outer_shape(spec)
     current = outer
@@ -123,7 +129,7 @@ def build_borders_and_field(spec: LayoutSpec):
         bands.append((ring, snap_websafe(band.color)))
         current = inner
 
-    bleed = max(0.0, spec.bleed_margin)
+    bleed = spec.bleed_margin
     bleed_zone = current.buffer(bleed, join_style="mitre", quad_segs=128) if bleed > 0 else current
     return outer, bands, current, bleed_zone
 
@@ -231,7 +237,7 @@ def poly_to_svg_d(poly: Polygon) -> str:
     return d
 
 
-def render_border_and_cnc_svg(spec: LayoutSpec, result: LayoutResult) -> str:
+def render_borders_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     u = spec.units
     pad = 10.0 if u == "mm" else 0.25
     stroke_cnc = 0.4 if u == "mm" else 0.015
@@ -259,8 +265,8 @@ def render_border_and_cnc_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     return "\n".join(lines)
 
 
-def write_border_and_cnc_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
-    svg = render_border_and_cnc_svg(spec, result)
+def write_borders_svg(filename: str, spec: LayoutSpec, result: LayoutResult) -> None:
+    svg = render_borders_svg(spec, result)
     with open(filename, "w", encoding="utf-8") as f:
         f.write(svg)
 

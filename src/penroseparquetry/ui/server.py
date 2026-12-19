@@ -13,7 +13,7 @@ from typing import Any
 
 from ..cli import default_settings, layout_spec_from_settings, resolve_filename_prefix
 from ..layout import (
-    render_border_and_cnc_svg,
+    render_borders_svg,
     render_combined_preview_svg,
     render_tiles_bleed_svg,
     resolve_min_tile_edge,
@@ -141,7 +141,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             with self.server.generation_lock:
                 image = render_preview(PreviewRequest(DashboardState(spec), None))
                 svgs = {
-                    "borders_and_cnc": render_border_and_cnc_svg(image.spec, image.layout),
+                    "borders": render_borders_svg(image.spec, image.layout),
                     "tiles_bleed": render_tiles_bleed_svg(image.spec, image.layout),
                     "combined_preview": render_combined_preview_svg(image.spec, image.layout),
                 }

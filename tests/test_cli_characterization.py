@@ -46,17 +46,21 @@ class CliCharacterizationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Family: P3, resolved edge: 25.000mm", result.stdout)
             expected_groups = {
-                "borders_and_cnc": {"cnc_outline", "borders", "inner_trim_reference"},
+                "borders": {"cnc_outline", "borders", "inner_trim_reference"},
                 "tiles_bleed": {"veneer_tiles", "hand_trim_guide"},
                 "combined_preview": {"veneer_tiles", "borders_overlay", "hand_trim_guide", "cnc_outline"},
             }
+            self.assertEqual(
+                {path.name for path in directory.glob("*.svg")},
+                {f"example_{suffix}.svg" for suffix in expected_groups},
+            )
             for suffix, groups in expected_groups.items():
                 with self.subTest(output=suffix):
                     root = ElementTree.parse(directory / f"example_{suffix}.svg").getroot()
                     self.assertEqual(root.tag, f"{SVG}svg")
                     self.assertTrue(groups.issubset({group.get("id") for group in root.iter(f"{SVG}g")}))
                     self.assertTrue(list(root.iter(f"{SVG}path")))
-                    if suffix == "borders_and_cnc":
+                    if suffix == "borders":
                         self.assertEqual(root.get("width"), "140.0000mm")
 
     def test_p1_cli_writes_svgs_and_reports_coverage_limits(self):
@@ -74,7 +78,7 @@ class CliCharacterizationTests(unittest.TestCase):
             result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Family: P1, resolved edge: 25.000mm", result.stdout)
-            for suffix in ("borders_and_cnc", "tiles_bleed", "combined_preview"):
+            for suffix in ("borders", "tiles_bleed", "combined_preview"):
                 root = ElementTree.parse(directory / f"p1_{suffix}.svg").getroot()
                 self.assertEqual(root.tag, f"{SVG}svg")
                 self.assertTrue(list(root.iter(f"{SVG}path")))
@@ -103,7 +107,7 @@ class CliCharacterizationTests(unittest.TestCase):
                 cwd=directory, capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            path = directory / "oval120_borders_and_cnc.svg"
+            path = directory / "oval120_borders.svg"
             root = ElementTree.parse(path).getroot()
             self.assertEqual(root.get("width"), "140.0000mm")
             self.assertEqual(root.get("height"), "100.0000mm")
@@ -160,7 +164,7 @@ class CliCharacterizationTests(unittest.TestCase):
             root = ElementTree.parse(directory / "oval120_tiles_bleed.svg").getroot()
             colors = {path.get("fill") for path in root.iter(f"{SVG}path")}
             self.assertTrue({"#330066", "#FF6600"}.issubset(colors))
-            for suffix in ("borders_and_cnc", "combined_preview"):
+            for suffix in ("borders", "combined_preview"):
                 root = ElementTree.parse(directory / f"oval120_{suffix}.svg").getroot()
                 self.assertEqual(root.tag, f"{SVG}svg")
 
@@ -184,7 +188,7 @@ class CliCharacterizationTests(unittest.TestCase):
             result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             prefix = "P1x20_rectangle120x120_sun_mm"
-            for suffix in ("borders_and_cnc", "tiles_bleed", "combined_preview"):
+            for suffix in ("borders", "tiles_bleed", "combined_preview"):
                 root = ElementTree.parse(directory / f"{prefix}_{suffix}.svg").getroot()
                 self.assertEqual(root.tag, f"{SVG}svg")
             self.assertIn("resolved edge: 25.000mm (minimum: 25.000mm)", result.stdout)
@@ -241,7 +245,7 @@ class CliCharacterizationTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((directory / "7_#663300_#330066_25_10_tiles_bleed.svg").exists())
             root = ElementTree.parse(
-                directory / "7_#663300_#330066_25_10_borders_and_cnc.svg"
+                directory / "7_#663300_#330066_25_10_borders.svg"
             ).getroot()
             border = root.find(f".//{SVG}path[@id='border_1']")
             self.assertIsNotNone(border)
@@ -266,6 +270,31 @@ class CliCharacterizationTests(unittest.TestCase):
                     self.assertIn("prefix", result.stderr.lower())
                     self.assertNotIn("Traceback", result.stderr)
             self.assertFalse(list(directory.rglob("*.svg")))
+
+    def test_invalid_bleed_is_rejected_from_cli_and_config_without_outputs(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            config = directory / "layout.cfg"
+            for value in ("-1", "nan", "inf", "-inf"):
+                for source in ("cli", "config"):
+                    with self.subTest(value=value, source=source):
+                        config.write_text(
+                            f"[layout]\nbleed = {value if source == 'config' else 0}\n",
+                            encoding="utf-8",
+                        )
+                        args = [executable, "--config", str(config), "--out-dir", str(directory / "output")]
+                        if source == "cli":
+                            args.append(f"--bleed={value}")
+                        result = subprocess.run(
+                            args, cwd=directory, capture_output=True, text=True, timeout=60,
+                        )
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("Bleed must be finite and non-negative", result.stderr)
+                        self.assertNotIn("Traceback", result.stderr)
+                        self.assertFalse((directory / "output").exists())
 
     def test_removed_sizing_config_is_not_silently_ignored(self):
         executable = str(Path(sysconfig.get_path("scripts")) / (

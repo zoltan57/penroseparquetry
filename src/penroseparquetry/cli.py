@@ -10,7 +10,7 @@ from .layout import (
     build_layout,
     default_min_edge,
     resolve_min_tile_edge,
-    write_border_and_cnc_svg,
+    write_borders_svg,
     write_combined_preview_svg,
     write_tiles_bleed_svg,
 )
@@ -375,11 +375,11 @@ def main() -> None:
 
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    borders_path = out_dir / f"{prefix}_borders_and_cnc.svg"
+    borders_path = out_dir / f"{prefix}_borders.svg"
     tiles_path = out_dir / f"{prefix}_tiles_bleed.svg"
     preview_path = out_dir / f"{prefix}_combined_preview.svg"
 
-    write_border_and_cnc_svg(str(borders_path), spec, result)
+    write_borders_svg(str(borders_path), spec, result)
     write_tiles_bleed_svg(str(tiles_path), spec, result)
     write_combined_preview_svg(str(preview_path), spec, result)
 

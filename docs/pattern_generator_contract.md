@@ -1,7 +1,7 @@
 # Proposed Pattern Generator Contract
 
 This is a design proposal, not an implemented API. Its purpose is to let layout,
-the CLI, and a future UI use independent generators for P1, P2, P3, and other
+the CLI, and the UI use independent generators for P1, P2, P3, and other
 parquetry patterns.
 
 ## Boundary
@@ -61,20 +61,13 @@ silently repair geometry if that would change the intended pattern.
 - Define family-specific mathematical correctness checks using independently
   established sources. Repeatability checks alone do not prove a valid tiling.
 
-## Compatibility and migration
+## Current implementation
 
-First characterize current P1 and P3 output, CLI behavior, and SVG output separately
-from mathematical correctness. Then introduce the boundary around existing behavior,
-preserving public entry points and configuration unless a change is agreed and
-documented. P1 now uses labelled P1 decomposition and checks coverage and
-overlap; P2 and P3 have separate experimental generators with coverage and
-overlap checks. Existing generators do not yet promise all
-the proposed coverage and error guarantees above.
+P1 uses labelled P1 decomposition and checks coverage and overlap; P2 and P3
+have separate generators with coverage and overlap checks. The
+generators do not yet promise all the proposed coverage and error guarantees above.
 
 The current characterization suite runs with
-`uv run python -m unittest discover -s tests -v`. It records existing output for
-the migration and is not an independent mathematical or clean-room specification.
-
-The P3 runtime no longer uses the upstream-derived implementation. See the
-[P3 provenance decision](architecture.md#p3-provenance-decision) for the
-limitations of the replacement process.
+`uv run python -m unittest discover -s tests -v`. It is not an independent
+mathematical or clean-room specification. See the
+[P3 provenance note](architecture.md#p3-provenance) for its development context.

@@ -27,7 +27,7 @@ Potential future work:
 - Additional outer shapes (for example pentagons, hexagons, octagons).
 - Advanced edge/face geometry (curved/parabolic variants and other custom forms).
 - Expanded material/color workflows (for example veneer-sample-driven palettes).
-- Full UI layer on top of current core generation APIs.
+- Enhancements to the local dashboard.
 - Independent generators for additional aperiodic tilings and other parquetry
   patterns, following the [planned architecture](architecture.md#planned-pattern-generator-architecture).
 
