@@ -58,7 +58,8 @@ class DashboardServerTests(unittest.TestCase):
         before = self.config.read_text(encoding="utf-8")
         status, image = self.post("/api/preview", settings)
         self.assertEqual(status, 200, image)
-        self.assertEqual(ElementTree.fromstring(image["svg"]).tag, "{http://www.w3.org/2000/svg}svg")
+        for key in ("svg", "tiles_bleed_svg", "borders_svg"):
+            self.assertEqual(ElementTree.fromstring(image[key]).tag, "{http://www.w3.org/2000/svg}svg")
         self.assertLessEqual(image["ngen"], settings["ngen"])
         self.assertEqual(self.config.read_text(encoding="utf-8"), before)
         self.assertFalse((self.root / "images").exists())
@@ -84,6 +85,8 @@ class DashboardServerTests(unittest.TestCase):
         for suffix in ("borders", "tiles_bleed", "combined_preview"):
             path = self.root / "images" / f"rectangle120_{suffix}.svg"
             self.assertEqual(ElementTree.parse(path).getroot().tag, "{http://www.w3.org/2000/svg}svg")
+            key = "svg" if suffix == "combined_preview" else f"{suffix}_svg"
+            self.assertEqual(path.read_text(encoding="utf-8"), image[key])
         self.assertEqual(self.config.read_text(encoding="utf-8"), before)
 
         settings["width"] = 150

@@ -62,6 +62,11 @@ edge and border widths. Hex colors can be entered with or without `#`; swatches
 show the web-safe colors actually used.
 The summary reports the effective edge and generation count.
 
+Choose **Combined**, **Tiles + bleed**, or **Borders** to switch views without
+regenerating. The combined view shows tiles trimmed to the inner field, with
+borders in place; the individual views show the separate cutting patterns.
+Switching views fits the selected pattern to the preview window.
+
 **Save three SVGs** writes to the selected relative folder under the working
 directory, using the same filename templates as the CLI. Existing files with
 matching names are replaced after confirmation. **Save settings to config** is a
@@ -82,6 +87,9 @@ Each successful run writes:
 1. `<prefix>_borders.svg`
 2. `<prefix>_tiles_bleed.svg`
 3. `<prefix>_combined_preview.svg`
+
+The combined SVG is a finished-design visualization; the two cutting SVGs
+retain their bleed and trim guides.
 
 ## Documentation
 

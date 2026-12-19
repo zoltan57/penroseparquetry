@@ -319,26 +319,20 @@ def render_combined_preview_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     stroke_cnc = 0.4 if u == "mm" else 0.015
     stroke_band = 0.25 if u == "mm" else 0.010
 
-    o_minx, o_miny, o_maxx, o_maxy = result.outer.bounds
-    b_minx, b_miny, b_maxx, b_maxy = result.bleed_zone.bounds
-    combined_bounds = (
-        min(o_minx, b_minx),
-        min(o_miny, b_miny),
-        max(o_maxx, b_maxx),
-        max(o_maxy, b_maxy),
-    )
-
-    lines = _svg_header(combined_bounds, pad, u)
-
-    # 1. Penrose tiles first (including bleed extending under the border)
-    lines.append(f'  <g id="veneer_tiles" stroke="#111111" stroke-width="{stroke_band * 0.8}">')
+    lines = _svg_header(result.outer.bounds, pad, u)
+    lines.extend([
+        '  <defs><clipPath id="field_clip" clipPathUnits="userSpaceOnUse">',
+        f'    <path d="{poly_to_svg_d(result.field)}"/>',
+        '  </clipPath></defs>',
+        f'  <g id="veneer_tiles" clip-path="url(#field_clip)" '
+        f'stroke="#111111" stroke-width="{stroke_band * 0.8}">',
+    ])
     for t in result.tiles:
         lines.append(
             f'    <path fill="{t.color}" fill-opacity="1.0" d="{poly_to_svg_d(t.poly)}"/>'
         )
     lines.append("  </g>")
 
-    # 2. Border bands drawn on top of overlapping tiles
     lines.append(f'  <g id="borders_overlay" stroke="#000000" stroke-width="{stroke_band}">')
     for idx, (ring, col) in enumerate(result.bands, start=1):
         for g in getattr(ring, "geoms", [ring]):
@@ -346,12 +340,7 @@ def render_combined_preview_svg(spec: LayoutSpec, result: LayoutResult) -> str:
                 lines.append(f'    <path id="border_{idx}" fill="{col}" d="{poly_to_svg_d(g)}"/>')
     lines.append("  </g>")
 
-    # 3. Hand-trim guide and outer CNC outline on top
     lines.extend([
-        f'  <g id="hand_trim_guide" fill="none" stroke="#FF0000" '
-        f'stroke-width="{stroke_band}" stroke-dasharray="3,2">',
-        f'    <path d="{poly_to_svg_d(result.field)}"/>',
-        "  </g>",
         f'  <g id="cnc_outline" fill="none" stroke="#000000" stroke-width="{stroke_cnc}">',
         f'    <path d="{poly_to_svg_d(result.outer)}"/>',
         "  </g>",

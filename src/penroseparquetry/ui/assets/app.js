@@ -5,6 +5,7 @@ const token = document.querySelector('meta[name="dashboard-token"]').content;
 const preview = document.querySelector("#preview");
 const status = document.querySelector("#status");
 const summary = document.querySelector("#summary");
+const previewOptions = document.querySelector("#preview-options");
 const saveStatus = document.querySelector("#save-status");
 const saveSvg = document.querySelector("#save-svg");
 const colorDefinitions = [
@@ -14,7 +15,7 @@ const colorDefinitions = [
   ["P1", "pentagon_c_color", "Pentagon C"], ["P1", "star_color", "Star"],
   ["P1", "boat_color", "Boat"], ["P1", "diamond_color", "Diamond"],
 ];
-let loaded, defaults, currentUnits, timer, lastSettings, baseView, view;
+let loaded, defaults, currentUnits, timer, lastSettings, lastPreviews, baseView, view;
 let enabled = false, running = false, queued = false, converting = false, revision = 0;
 
 async function request(path, data) {
@@ -173,6 +174,16 @@ function queuePreview() {
   void generatePreview();
 }
 
+function showPreview() {
+  if (!lastPreviews) return;
+  const selected = previewOptions.querySelector('input:checked').value;
+  const svg = lastPreviews[selected];
+  baseView = svg.getAttribute("viewBox").split(/\s+/).map(Number);
+  view = [...baseView];
+  preview.replaceChildren(document.importNode(svg, true));
+  updateView();
+}
+
 async function generatePreview() {
   let settings;
   try { settings = collect(); }
@@ -184,14 +195,16 @@ async function generatePreview() {
   try {
     const result = await request("/api/preview", settings);
     if (requestedRevision !== revision) return;
-    const documentSvg = new DOMParser().parseFromString(result.svg, "image/svg+xml");
-    const svg = documentSvg.documentElement;
-    if (svg.localName !== "svg") throw new Error("Invalid SVG preview");
-    const values = svg.getAttribute("viewBox").split(/\s+/).map(Number);
-    preview.replaceChildren(document.importNode(svg, true));
-    baseView = values;
-    view = [...baseView];
-    updateView();
+    const previews = {};
+    for (const [name, text] of Object.entries({
+      combined: result.svg, tiles_bleed: result.tiles_bleed_svg, borders: result.borders_svg,
+    })) {
+      const svg = new DOMParser().parseFromString(text, "image/svg+xml").documentElement;
+      if (svg.localName !== "svg" || !svg.hasAttribute("viewBox")) throw new Error("Invalid SVG preview");
+      previews[name] = svg;
+    }
+    lastPreviews = previews;
+    showPreview();
     lastSettings = settings;
     saveSvg.disabled = false;
     const edge = `${result.requested_edge} ${result.units}${result.edge_is_default ? ", unit default" : ""}`;
@@ -204,6 +217,8 @@ async function generatePreview() {
     if (queued) { queued = false; queuePreview(); }
   }
 }
+
+previewOptions.addEventListener("change", showPreview);
 
 form.addEventListener("submit", event => {
   event.preventDefault();

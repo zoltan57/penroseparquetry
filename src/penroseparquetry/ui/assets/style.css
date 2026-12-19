@@ -39,6 +39,7 @@ form > .button-row { margin-top: 1.1rem; }
 .preview-panel { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 1rem; }
 .preview-header { display: flex; justify-content: space-between; gap: 1rem; align-items: start; padding-bottom: .7rem; }
 .preview-header h2 { margin-bottom: .3rem; }
+#preview-options { margin: 0 0 .7rem; }
 #status, #summary { font-size: .82rem; color: #51636c; }
 #summary { margin-top: .25rem; }
 #preview { flex: 1; min-height: 15rem; overflow: hidden; background: #fff; border: 1px solid #cbd4da; border-radius: .4rem; display: grid; place-items: center; touch-action: none; cursor: grab; }

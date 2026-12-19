@@ -140,9 +140,11 @@ The dashboard serves static assets on loopback with a per-process request token
 and checks request origin and host. It binds to an automatically chosen port by
 default. The browser debounces edits, serializes preview requests, and ignores
 obsolete responses; the server serializes geometry generation. SVG/config
-writes are separate explicit actions. Dashboard output folders must resolve
-inside the working directory. Config saving preserves comments and unrelated
-sections. The CLI remains independently usable.
+writes are separate explicit actions. Each preview response contains the
+combined, tiles-with-bleed, and borders SVGs, so the browser can switch views
+without regenerating. Dashboard output folders must resolve inside the working
+directory. Config saving preserves comments and unrelated sections. The CLI
+remains independently usable.
 
 Framework-neutral building blocks remain available:
 

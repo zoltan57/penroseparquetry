@@ -18,6 +18,7 @@ from penroseparquetry.layout import (
     LayoutSpec,
     build_layout,
     make_outer_shape,
+    poly_to_svg_d,
     render_combined_preview_svg,
     render_tiles_bleed_svg,
     write_combined_preview_svg,
@@ -289,6 +290,32 @@ class LayoutCharacterizationTests(unittest.TestCase):
                     writer(str(output_path), spec, result)
                     with output_path.open(encoding="utf-8") as file:
                         self.assertEqual(file.read(), rendered)
+
+    def test_combined_preview_clips_tiles_to_field_without_trim_guide(self):
+        svg = "{http://www.w3.org/2000/svg}"
+        for shape, borders in (
+            ("rectangle", [BorderBand(5, "#003300")]),
+            ("oval", [BorderBand(5, "#003300")]),
+            ("circle", []),
+        ):
+            with self.subTest(shape=shape):
+                spec = LayoutSpec(
+                    shape_kind=shape, width=100, height=80, borders=borders,
+                    bleed_margin=30, min_tile_edge=25, ngen=2,
+                )
+                result = build_layout(spec)
+                root = ElementTree.fromstring(render_combined_preview_svg(spec, result))
+                clip = root.find(f".//{svg}clipPath[@id='field_clip']")
+                self.assertIsNotNone(clip)
+                self.assertEqual(clip.find(f"{svg}path").get("d"), poly_to_svg_d(result.field))
+                tiles = root.find(f".//{svg}g[@id='veneer_tiles']")
+                self.assertEqual(tiles.get("clip-path"), "url(#field_clip)")
+                self.assertIsNone(root.find(f".//{svg}g[@id='hand_trim_guide']"))
+                self.assertEqual(float(root.get("width").removesuffix("mm")), 140)
+                self.assertEqual(
+                    float(root.get("height").removesuffix("mm")),
+                    140 if shape == "circle" else 120,
+                )
 
     def test_svg_writers_preserve_existing_files_when_rendering_fails(self):
         spec = LayoutSpec(shape_kind="rectangle", width=120, height=100)

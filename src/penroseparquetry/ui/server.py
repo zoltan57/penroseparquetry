@@ -14,7 +14,6 @@ from typing import Any
 from ..cli import default_settings, layout_spec_from_settings, resolve_filename_prefix
 from ..layout import (
     render_borders_svg,
-    render_combined_preview_svg,
     render_tiles_bleed_svg,
     resolve_min_tile_edge,
 )
@@ -123,8 +122,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if self.path == "/api/preview":
             with self.server.generation_lock:
                 image = render_preview(PreviewRequest(DashboardState(spec), None))
+                tiles_svg = render_tiles_bleed_svg(image.spec, image.layout)
+                borders_svg = render_borders_svg(image.spec, image.layout)
             return {
-                "svg": image.svg, "edge": image.layout.effective_tile_edge,
+                "svg": image.svg, "tiles_bleed_svg": tiles_svg, "borders_svg": borders_svg,
+                "edge": image.layout.effective_tile_edge,
                 "ngen": image.layout.effective_ngen, "units": image.spec.units,
                 "requested_edge": resolve_min_tile_edge(image.spec),
                 "edge_is_default": image.spec.min_tile_edge is None,
@@ -143,7 +145,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 svgs = {
                     "borders": render_borders_svg(image.spec, image.layout),
                     "tiles_bleed": render_tiles_bleed_svg(image.spec, image.layout),
-                    "combined_preview": render_combined_preview_svg(image.spec, image.layout),
+                    "combined_preview": image.svg,
                 }
             folder.mkdir(parents=True, exist_ok=True)
             for suffix, svg in svgs.items():

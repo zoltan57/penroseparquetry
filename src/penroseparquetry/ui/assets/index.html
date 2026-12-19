@@ -46,6 +46,12 @@
       <div class="preview-header"><div><h2>Preview</h2><p id="status" role="status" aria-live="polite">Adjust settings, then select Generate.</p><p id="summary"></p></div>
         <div class="button-row"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-reset">Fit</button></div>
       </div>
+      <fieldset id="preview-options">
+        <legend>View</legend>
+        <label class="inline"><input type="radio" name="preview-view" value="combined" checked> Combined</label>
+        <label class="inline"><input type="radio" name="preview-view" value="tiles_bleed"> Tiles + bleed</label>
+        <label class="inline"><input type="radio" name="preview-view" value="borders"> Borders</label>
+      </fieldset>
       <div id="preview" aria-label="SVG preview; drag to pan and use the mouse wheel to zoom"><p id="placeholder">Your generated layout will appear here.</p></div>
     </section>
   </main>

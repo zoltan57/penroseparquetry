@@ -61,7 +61,11 @@ Each successful run writes:
 2. `<prefix>_tiles_bleed.svg`
 3. `<prefix>_combined_preview.svg`
 
-and prints a summary including:
+The combined preview clips the tiles to the inner field and shows the borders
+in place. It is a visualization, not a cutting pattern; the separate borders
+and tiles-with-bleed SVGs retain their cutting and trim references.
+
+The CLI also prints a summary including:
 
 - family
 - resolved edge length and configured minimum

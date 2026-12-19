@@ -48,7 +48,7 @@ class CliCharacterizationTests(unittest.TestCase):
             expected_groups = {
                 "borders": {"cnc_outline", "borders", "inner_trim_reference"},
                 "tiles_bleed": {"veneer_tiles", "hand_trim_guide"},
-                "combined_preview": {"veneer_tiles", "borders_overlay", "hand_trim_guide", "cnc_outline"},
+                "combined_preview": {"veneer_tiles", "borders_overlay", "cnc_outline"},
             }
             self.assertEqual(
                 {path.name for path in directory.glob("*.svg")},
