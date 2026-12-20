@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import cmath
 import math
+from collections import defaultdict
 from dataclasses import dataclass
 from typing import Literal
 
@@ -23,6 +24,12 @@ _GRID = 1e-9
 _PARABOLIC_SEGMENTS = 32
 TileKind = Literal["p3_thick", "p3_thin"]
 _POINT_KEY_PRECISION = 7
+P3_COLOR_RULES = ("sun", "orientation", "vertex")
+
+
+def validate_color_priority(priority: tuple[str, ...]) -> None:
+    if len(priority) != len(P3_COLOR_RULES) or set(priority) != set(P3_COLOR_RULES):
+        raise ValueError("P3 color priority must contain sun, orientation, and vertex exactly once")
 
 
 @dataclass(frozen=True)
@@ -96,6 +103,28 @@ def _sun_centers(tiles: list[_Rhomb]) -> tuple[set[tuple[float, float]], set[tup
     white = {key for key, count in white_incidence.items() if count == 5}
     black = {key for key, count in black_incidence.items() if count == 5}
     return white, black
+
+
+def _vertex_valences(tiles: list[_Rhomb]) -> dict[tuple[float, float], int]:
+    angles: dict[tuple[float, float], list[float]] = defaultdict(list)
+    for tile in tiles:
+        corners = tile.vertices()
+        for index, point in enumerate(corners):
+            before = corners[index - 1] - point
+            after = corners[(index + 1) % 4] - point
+            cosine = (before.real * after.real + before.imag * after.imag) / abs(before) / abs(after)
+            angles[_point_key(point)].append(math.acos(max(-1.0, min(1.0, cosine))))
+    return {
+        point: len(values)
+        for point, values in angles.items()
+        if math.isclose(sum(values), 2 * math.pi, abs_tol=1e-6)
+    }
+
+
+def _orientation(tile: _Rhomb) -> int:
+    axis = tile.black - tile.white
+    angle = math.atan2(axis.imag, axis.real) % math.pi
+    return round(angle / (math.pi / 5)) % 5 + 1
 
 
 def _inflate(tiles: list[_Rhomb]) -> list[_Rhomb]:
@@ -238,6 +267,9 @@ def generate_p3(
     parabolic_intensity: float = 100.0,
     parabolic_apex: float = 30.0,
     sun_coloring: bool = False,
+    orientation_coloring: bool = False,
+    vertex_coloring: bool = False,
+    color_priority: tuple[str, ...] = P3_COLOR_RULES,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P3 tiles covering a disk centered at the origin."""
     if profile_kind is not None and profile_kind not in PROFILE_KINDS:
@@ -246,13 +278,14 @@ def generate_p3(
     validate_parabolic_apex(parabolic_apex)
     if parabolic and profile_kind is not None:
         raise ValueError("Choose only one P3 edge profile")
+    validate_color_priority(color_priority)
 
     def polygons_for(tiles: list[_Rhomb], edge: float, rotation: complex) -> list[Polygon]:
         if profile_kind is not None:
             return _profiled_polygons(tiles, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex)
         return _parabolic_polygons(tiles, edge, rotation) if parabolic else _polygons(tiles, edge, rotation)
     request = PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg)
-    if not sun_coloring:
+    if not (sun_coloring or orientation_coloring or vertex_coloring):
         return generate_half_tile_patch(
             request,
             "P3",
@@ -275,20 +308,26 @@ def generate_p3(
         tiles = _inflate(tiles)
     if len(tiles) != len(generated):
         raise ValueError("P3 sun-color classification did not match generated tile count")
-    white_suns, black_suns = _sun_centers(tiles)
+    white_suns, black_suns = _sun_centers(tiles) if sun_coloring else (set(), set())
+    valences = _vertex_valences(tiles) if vertex_coloring else {}
     labeled: list[tuple[str, Polygon]] = []
     for tile, (_, polygon) in zip(tiles, generated):
-        if tile.kind != "p3_thick":
-            labeled.append((tile.kind, polygon))
-            continue
-        on_white = _point_key(tile.white) in white_suns
-        on_black = _point_key(tile.black) in black_suns
+        on_white = tile.kind == "p3_thick" and _point_key(tile.white) in white_suns
+        on_black = tile.kind == "p3_thick" and _point_key(tile.black) in black_suns
         if on_white and on_black:
             raise ValueError("P3 sun-color classification is ambiguous for a thick rhomb")
-        if on_white:
-            labeled.append(("p3_thick_sun_white", polygon))
-        elif on_black:
-            labeled.append(("p3_thick_sun_black", polygon))
-        else:
-            labeled.append(("p3_thick", polygon))
+        matches: dict[str, str] = {}
+        if on_white or on_black:
+            matches["sun"] = "p3_thick_sun_white" if on_white else "p3_thick_sun_black"
+        if orientation_coloring:
+            matches["orientation"] = f"{tile.kind}_orientation_{_orientation(tile)}"
+        if vertex_coloring:
+            counts = [valences[_point_key(p)] for p in tile.vertices() if _point_key(p) in valences]
+            if counts:
+                highest = max(counts)
+                if highest not in range(3, 8):
+                    raise ValueError(f"Unsupported P3 vertex valence: {highest}")
+                matches["vertex"] = f"{tile.kind}_vertex_{highest}"
+        color_kind = next((matches[rule] for rule in color_priority if rule in matches), tile.kind)
+        labeled.append((color_kind, polygon))
     return labeled, edge, generations

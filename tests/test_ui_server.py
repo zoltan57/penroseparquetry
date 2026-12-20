@@ -206,6 +206,39 @@ class DashboardServerTests(unittest.TestCase):
         self.assertEqual(saved["sun_white_color"], "#FFCC00")
         self.assertEqual(saved["sun_black_color"], "#CC3333")
 
+    def test_p3_color_rules_preview_export_and_config(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        settings.update(
+            tiling_family="P3", seed="star", width=160, height=140, ngen=4, borders=[],
+            p3_sun_highlight=True, p3_orientation_highlight=True, p3_vertex_highlight=True,
+            p3_color_priority="orientation,sun,vertex", orientation_1_color="#00FF00",
+        )
+        status, orientation = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, orientation)
+        self.assertIn('fill="#00FF00"', orientation["svg"])
+        settings["p3_color_priority"] = "sun,vertex,orientation"
+        status, combined = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, combined)
+        self.assertNotEqual(orientation["tiles_bleed_svg"], combined["tiles_bleed_svg"])
+        status, exported = self.post("/api/save-svg", settings)
+        self.assertEqual(status, 200, exported)
+        self.assertEqual(
+            (self.root / "images" / "rectangle160_tiles_bleed.svg").read_text(encoding="utf-8"),
+            combined["tiles_bleed_svg"],
+        )
+        status, converted = self.post("/api/convert-in", settings)
+        self.assertEqual(status, 200, converted)
+        self.assertEqual(converted["settings"]["p3_color_priority"], settings["p3_color_priority"])
+        self.assertEqual(converted["settings"]["orientation_1_color"], "#00FF00")
+        status, saved = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, saved)
+        reloaded = settings_from_config(self.config)
+        for key in ("p3_orientation_highlight", "p3_vertex_highlight", "p3_color_priority", "orientation_1_color"):
+            self.assertEqual(reloaded[key], settings[key])
+        settings["p3_color_priority"] = "sun,sun,vertex"
+        self.assertEqual(self.post("/api/preview", settings)[0], 400)
+        self.assertEqual(self.post("/api/save-config", settings)[0], 400)
+
     def test_rejects_bad_input_paths_and_cross_origin_requests(self):
         settings = self.post("/api/bootstrap", {})[1]["loaded"]
         self.assertEqual(self.post("/api/preview", settings, origin="http://evil.example")[0], 403)

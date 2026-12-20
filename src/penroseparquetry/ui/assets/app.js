@@ -11,6 +11,8 @@ const saveSvg = document.querySelector("#save-svg");
 const colorDefinitions = [
   ["P3", "thick_color", "Thick rhomb"], ["P3", "thin_color", "Thin rhomb"],
   ["P3", "sun_white_color", "Sun class A"], ["P3", "sun_black_color", "Sun class B"],
+  ...[1, 2, 3, 4, 5].map(i => ["P3", `orientation_${i}_color`, `Orientation ${i}`]),
+  ...[3, 4, 5, 6, 7].map(i => ["P3", `vertex_${i}_color`, `Vertex valence ${i}`]),
   ["P2", "kite_color", "Kite"], ["P2", "dart_color", "Dart"],
   ["P1", "pentagon_a_color", "Pentagon A"], ["P1", "pentagon_b_color", "Pentagon B"],
   ["P1", "pentagon_c_color", "Pentagon C"], ["P1", "star_color", "Star"],
@@ -74,7 +76,9 @@ function colorRow(name, label, family) {
 
 for (const [family, key, label] of colorDefinitions) {
   const row = colorRow(key, label, family);
-  if (key === "sun_white_color" || key === "sun_black_color") row.dataset.sunHighlight = "1";
+  if (key.startsWith("sun_")) row.dataset.colorRule = "sun";
+  if (key.startsWith("orientation_")) row.dataset.colorRule = "orientation";
+  if (key.startsWith("vertex_")) row.dataset.colorRule = "vertex";
   document.querySelector("#colors").append(row);
 }
 for (let index = 0; index < 3; index++) {
@@ -109,13 +113,11 @@ function refreshControls() {
   form.elements.parabolic_apex.disabled = !parabolic;
   document.querySelector("#parabolic-apex-slider").disabled = !parabolic;
   document.querySelector("#width-label").textContent = circle ? "Diameter" : "Width";
-  const p3SunRow = document.querySelector("#p3-sun-highlight-row");
-  p3SunRow.hidden = !p3;
-  const p3SunEnabled = p3 && form.elements.p3_sun_highlight.checked;
+  document.querySelector("#p3-color-rules").hidden = !p3;
   for (const row of document.querySelectorAll("[data-family]")) {
     row.hidden = (
       row.dataset.family !== form.elements.tiling_family.value
-      || (row.dataset.sunHighlight === "1" && !p3SunEnabled)
+      || (row.dataset.colorRule && !form.elements[`p3_${row.dataset.colorRule}_highlight`].checked)
     );
   }
   for (let i = 0; i < 3; i++) {
@@ -127,11 +129,13 @@ function refreshControls() {
 
 function setSettings(data) {
   for (const name of ["shape", "width", "height", "units", "bleed", "min_tile_edge",
-    "ngen", "seed", "rotate", "tiling_family", "edge_profile", "parabolic_intensity", "parabolic_apex",
+    "ngen", "seed", "rotate", "tiling_family", "edge_profile", "parabolic_intensity", "parabolic_apex", "p3_color_priority",
     ...colorDefinitions.map(row => row[1])]) {
     form.elements[name].value = data[name] ?? "";
   }
-  form.elements.p3_sun_highlight.checked = Boolean(data.p3_sun_highlight);
+  for (const rule of ["sun", "orientation", "vertex"]) {
+    form.elements[`p3_${rule}_highlight`].checked = data[`p3_${rule}_highlight`];
+  }
   currentUnits = data.units;
   document.querySelector("#parabolic-slider").value = data.parabolic_intensity;
   document.querySelector("#parabolic-apex-slider").value = data.parabolic_apex;
@@ -168,6 +172,9 @@ function collect() {
     ngen: number("ngen"), seed: form.elements.seed.value, rotate: number("rotate"),
     tiling_family: form.elements.tiling_family.value, edge_profile: form.elements.edge_profile.value,
     p3_sun_highlight: form.elements.p3_sun_highlight.checked,
+    p3_orientation_highlight: form.elements.p3_orientation_highlight.checked,
+    p3_vertex_highlight: form.elements.p3_vertex_highlight.checked,
+    p3_color_priority: form.elements.p3_color_priority.value,
     parabolic_intensity: number("parabolic_intensity"), parabolic_apex: number("parabolic_apex"), borders: [],
     out_dir: document.querySelector("#out-dir").value,
     prefix: document.querySelector("#prefix").value,

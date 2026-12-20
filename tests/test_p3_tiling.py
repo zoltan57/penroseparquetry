@@ -92,6 +92,81 @@ class P3TilingTests(unittest.TestCase):
         self.assertIn("p3_thick_sun_black", highlighted_kinds)
         self.assertIn("p3_thick", highlighted_kinds)
 
+    def test_vertex_valence_excludes_incomplete_junctions(self):
+        from penroseparquetry.p3_tiling import _inflate, _point_key, _seed, _vertex_valences
+
+        tiles = _seed("sun")
+        center = _point_key(0j)
+        self.assertEqual(_vertex_valences(tiles)[center], 5)
+        self.assertNotIn(center, _vertex_valences(tiles[:-1]))
+        for seed in ("sun", "star"):
+            patch = _seed(seed)
+            for _ in range(5):
+                patch = _inflate(patch)
+            self.assertEqual(set(_vertex_valences(patch).values()), {3, 4, 5, 6, 7})
+
+    def test_color_rules_are_stable_across_rotation_and_profiles(self):
+        from penroseparquetry.p3_tiling import generate_p3
+
+        for seed in ("sun", "star"):
+            for rule in ("orientation_coloring", "vertex_coloring"):
+                with self.subTest(seed=seed, rule=rule):
+                    baseline, _, generation = generate_p3(
+                        25, 70, ngen=4, seed_kind=seed,
+                        orientation_coloring=rule == "orientation_coloring",
+                        vertex_coloring=rule == "vertex_coloring",
+                    )
+                    transformed, _, other_generation = generate_p3(
+                        25, 70, ngen=4, seed_kind=seed, rotation_deg=23,
+                        profile_kind="parabolic",
+                        orientation_coloring=rule == "orientation_coloring",
+                        vertex_coloring=rule == "vertex_coloring",
+                    )
+                    self.assertEqual(generation, other_generation)
+                    self.assertEqual([kind for kind, _ in baseline], [kind for kind, _ in transformed])
+                    kinds = {kind for kind, _ in baseline}
+                    if rule == "orientation_coloring":
+                        self.assertEqual({kind.rsplit("_", 1)[-1] for kind in kinds}, set("12345"))
+                        self.assertTrue(all("_orientation_" in kind for kind in kinds))
+                    else:
+                        self.assertTrue(any("_vertex_" in kind for kind in kinds))
+
+    def test_color_priority_selects_first_matching_rule(self):
+        from penroseparquetry.p3_tiling import generate_p3
+
+        def classified(priority):
+            return generate_p3(
+                25, 100, ngen=4, sun_coloring=True, orientation_coloring=True,
+                vertex_coloring=True, color_priority=priority,
+            )[0]
+
+        sun_first = classified(("sun", "vertex", "orientation"))
+        orientation_first = classified(("orientation", "sun", "vertex"))
+        vertex_first = classified(("vertex", "sun", "orientation"))
+        self.assertTrue(any(kind.startswith("p3_thick_sun_") for kind, _ in sun_first))
+        self.assertTrue(all("_orientation_" in kind for kind, _ in orientation_first))
+        self.assertTrue(any(
+            sun.startswith("p3_thick_sun_") and "_vertex_" in vertex
+            for (sun, _), (vertex, _) in zip(sun_first, vertex_first)
+        ))
+        with self.assertRaisesRegex(ValueError, "exactly once"):
+            generate_p3(25, 100, ngen=4, color_priority=("sun", "sun", "vertex"))
+
+    def test_vertex_coloring_falls_through_when_no_junction_is_complete(self):
+        from penroseparquetry.p3_tiling import generate_p3
+
+        vertex_only, _, _ = generate_p3(25, 100, ngen=5, seed_kind="sun", vertex_coloring=True)
+        combined, _, _ = generate_p3(
+            25, 100, ngen=5, seed_kind="sun", vertex_coloring=True,
+            orientation_coloring=True, color_priority=("vertex", "orientation", "sun"),
+        )
+        fallback = [
+            combined_kind for (kind, _), (combined_kind, _) in zip(vertex_only, combined)
+            if kind in ("p3_thick", "p3_thin")
+        ]
+        self.assertTrue(fallback)
+        self.assertTrue(all("_orientation_" in kind for kind in fallback))
+
     def test_subdivision_preserves_vertex_and_arrow_matching(self):
         from penroseparquetry.p3_tiling import _inflate, _seed
 

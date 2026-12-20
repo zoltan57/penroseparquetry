@@ -7,6 +7,7 @@ from typing import Literal
 
 from ..edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
 from ..layout import LayoutSpec, resolve_min_tile_edge, snap_websafe, validate_bleed_margin
+from ..p3_tiling import validate_color_priority
 
 
 @dataclass
@@ -21,8 +22,10 @@ class DashboardState:
             raise ValueError("Unsupported shape")
         if spec.tiling_family not in ("P1", "P2", "P3"):
             raise ValueError("Unsupported tiling family")
-        if not isinstance(spec.p3_sun_highlight, bool):
-            raise ValueError("P3 sun highlight must be true or false")
+        for rule in ("sun", "orientation", "vertex"):
+            if not isinstance(getattr(spec, f"p3_{rule}_highlight"), bool):
+                raise ValueError(f"P3 {rule} highlight must be true or false")
+        validate_color_priority(spec.p3_color_priority)
         if spec.edge_profile is not None and spec.edge_profile not in PROFILE_KINDS:
             raise ValueError("Unsupported edge profile")
         validate_parabolic_intensity(spec.parabolic_intensity)

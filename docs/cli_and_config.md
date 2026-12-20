@@ -187,10 +187,37 @@ decomposition. P3 uses the same conservative bleed-zone disk,
 precision grid, coverage and overlap tolerances, and 20,000-tile limit as P2.
 For shared edge profiles, adjacent P3 tiles reuse the same boundary coordinates
 to prevent rounding gaps from affecting the coverage check.
+
+### P3 color differentiation
+
 Set `sun_highlight = true` in `[p3]` (or pass `--p3-sun-highlight`) to
 split thick-rhomb suns into two deterministic classes based on P3 marked
 vertices. Configure their colors with `[p3] sun_white_color` and
 `sun_black_color` (or `--sun-white-color` and `--sun-black-color`).
+
+The dashboard's **Tile colors** section also offers P3 orientation and vertex
+valence coloring. Both are off by default. In `[p3]`, use
+`orientation_highlight = true` and `vertex_highlight = true`; configure
+`orientation_1_color` through `orientation_5_color` and `vertex_3_color`
+through `vertex_7_color` with six-digit hex colors. These use the same
+web-safe snapping as other tile colors.
+
+Orientation groups both rhomb shapes into five classes by the direction of
+their marked diagonal, before the layout rotation. Vertex valence is the
+number of rhombs meeting at a junction. Each rhomb uses the *highest* valence
+among its complete junctions; incomplete outer-patch junctions are ignored.
+Consequently, a valence can occur in the pattern without its color appearing,
+if every rhomb touching it also touches a higher-valence junction. A rhomb
+without a complete junction falls through to the next rule or its base color.
+The classifications use the original straight corners, before edge profiling
+and clipping; they are not the named P3 vertex figures.
+
+`color_priority` is a comma-separated permutation of `sun`, `orientation`,
+and `vertex` (default `sun,orientation,vertex`). The first enabled rule that
+matches a rhomb determines its color; otherwise its thick or thin base color
+is used. Orientation matches every rhomb, so it hides any lower-priority
+rule. Configurations saved from the dashboard are also read by the CLI.
+P1 and P2 do not use these P3-specific rules.
 
 ### P3 parabolic-edge experiment
 

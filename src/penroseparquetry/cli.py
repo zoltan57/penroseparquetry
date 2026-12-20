@@ -8,6 +8,7 @@ from .edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_para
 from .layout import (
     BorderBand,
     LayoutSpec,
+    P3_EXTRA_COLORS,
     build_layout,
     default_min_edge,
     resolve_min_tile_edge,
@@ -15,6 +16,7 @@ from .layout import (
     write_combined_preview_svg,
     write_tiles_bleed_svg,
 )
+from .p3_tiling import P3_COLOR_RULES, validate_color_priority
 
 
 def parse_border(value: str) -> BorderBand:
@@ -155,6 +157,16 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
             settings["sun_white_color"] = sec["sun_white_color"].strip()
         if "sun_black_color" in sec and sec["sun_black_color"].strip():
             settings["sun_black_color"] = sec["sun_black_color"].strip()
+        for rule in ("orientation", "vertex"):
+            key = f"{rule}_highlight"
+            if key in sec and sec[key].strip():
+                settings[f"p3_{key}"] = sec.getboolean(key)
+        if "color_priority" in sec:
+            settings["p3_color_priority"] = sec["color_priority"].strip()
+        for tile_key in P3_EXTRA_COLORS:
+            key = f"{tile_key.removeprefix('p3_')}_color"
+            if key in sec and sec[key].strip():
+                settings[key] = sec[key].strip()
 
     if cp.has_section("p2"):
         sec = cp["p2"]
@@ -365,10 +377,14 @@ def default_settings() -> dict[str, Any]:
         "rotate": 0.0,
         # P3 colors
         "p3_sun_highlight": False,
+        "p3_orientation_highlight": False,
+        "p3_vertex_highlight": False,
+        "p3_color_priority": ",".join(P3_COLOR_RULES),
         "thick_color": "#003366",
         "thin_color": "#FFFF00",
         "sun_white_color": "#FFCC00",
         "sun_black_color": "#CC3333",
+        **{f"{key.removeprefix('p3_')}_color": color for key, color in P3_EXTRA_COLORS.items()},
         # P2 colors
         "kite_color": "#003366",
         "dart_color": "#FFCC00",
@@ -384,6 +400,8 @@ def default_settings() -> dict[str, Any]:
         "prefix": None,
     }
 def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
+    priority = tuple(part.strip() for part in merged["p3_color_priority"].split(","))
+    validate_color_priority(priority)
     profile = merged["edge_profile"]
     if profile not in ("straight", *PROFILE_KINDS):
         raise ValueError("Edge profile must be straight, parabolic, spike, puzzle, or spikes-and-arcs")
@@ -425,6 +443,7 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
             "p3_thin": merged["thin_color"],
             "p3_thick_sun_white": merged["sun_white_color"],
             "p3_thick_sun_black": merged["sun_black_color"],
+            **{key: merged[f"{key.removeprefix('p3_')}_color"] for key in P3_EXTRA_COLORS},
             "p2_kite": merged["kite_color"],
             "p2_dart": merged["dart_color"],
             "pentagon_a": merged["pentagon_a_color"],
@@ -435,6 +454,9 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
             "diamond": merged["diamond_color"],
         },
         p3_sun_highlight=bool(merged["p3_sun_highlight"]),
+        p3_orientation_highlight=bool(merged["p3_orientation_highlight"]),
+        p3_vertex_highlight=bool(merged["p3_vertex_highlight"]),
+        p3_color_priority=priority,
     )
 
 

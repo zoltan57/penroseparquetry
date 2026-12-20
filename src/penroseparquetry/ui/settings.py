@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from ..cli import default_settings, layout_spec_from_settings, load_cfg
-from ..layout import BorderBand, LayoutSpec
+from ..layout import BorderBand, LayoutSpec, P3_EXTRA_COLORS
 from .dashboard import DashboardState
 
 COLOR_KEYS = {
@@ -18,6 +18,7 @@ COLOR_KEYS = {
     "pentagon_a_color": "pentagon_a", "pentagon_b_color": "pentagon_b",
     "pentagon_c_color": "pentagon_c", "star_color": "star",
     "boat_color": "boat", "diamond_color": "diamond",
+    **{f"{key.removeprefix('p3_')}_color": key for key in P3_EXTRA_COLORS},
 }
 
 
@@ -46,6 +47,9 @@ def settings_from_spec(spec: LayoutSpec, values: dict[str, Any]) -> dict[str, An
         "min_tile_edge": spec.min_tile_edge, "seed": spec.seed_kind,
         "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
         "p3_sun_highlight": spec.p3_sun_highlight,
+        "p3_orientation_highlight": spec.p3_orientation_highlight,
+        "p3_vertex_highlight": spec.p3_vertex_highlight,
+        "p3_color_priority": ",".join(spec.p3_color_priority),
         "edge_profile": spec.edge_profile or "straight",
         "parabolic_intensity": spec.parabolic_intensity,
         "parabolic_apex": spec.parabolic_apex,
@@ -62,15 +66,15 @@ def parse_settings(data: object) -> tuple[dict[str, Any], LayoutSpec]:
         raise ValueError("Settings must be an object")
     values = default_settings()
     try:
-        for key in ("shape", "units", "seed", "tiling_family", "edge_profile", *COLOR_KEYS):
+        for key in ("shape", "units", "seed", "tiling_family", "edge_profile", "p3_color_priority", *COLOR_KEYS):
             value = data[key]
             if not isinstance(value, str):
                 raise ValueError(f"{key} must be text")
             values[key] = _normalize_color(value) if key in COLOR_KEYS else value
-        sun_highlight = data["p3_sun_highlight"]
-        if not isinstance(sun_highlight, bool):
-            raise ValueError("p3_sun_highlight must be true or false")
-        values["p3_sun_highlight"] = sun_highlight
+        for key in ("p3_sun_highlight", "p3_orientation_highlight", "p3_vertex_highlight"):
+            if not isinstance(data[key], bool):
+                raise ValueError(f"{key} must be true or false")
+            values[key] = data[key]
         for key in ("width", "height", "bleed", "rotate", "parabolic_intensity", "parabolic_apex"):
             if isinstance(data[key], bool):
                 raise ValueError(f"{key} must be a number")
@@ -138,9 +142,15 @@ def save_config(path: Path, values: dict[str, Any], spec: LayoutSpec) -> None:
                 f"{spec.borders[i].thickness}:{spec.borders[i].color}" if i < len(spec.borders) else ""
             ) for i in range(3)
         },
-        "p3": {key: values[key] for key in ("thick_color", "thin_color", "sun_white_color", "sun_black_color")} | {
-            "sun_highlight": values["p3_sun_highlight"]
-        },
+        "p3": {
+            key: values[key] for key in (
+                "thick_color", "thin_color", "sun_white_color", "sun_black_color",
+                *(f"{key.removeprefix('p3_')}_color" for key in P3_EXTRA_COLORS),
+            )
+        } | {
+            f"{rule}_highlight": values[f"p3_{rule}_highlight"]
+            for rule in ("sun", "orientation", "vertex")
+        } | {"color_priority": values["p3_color_priority"]},
         "p2": {key: values[key] for key in ("kite_color", "dart_color")},
         "p1": {key: values[key] for key in (
             "pentagon_a_color", "pentagon_b_color", "pentagon_c_color",

@@ -68,6 +68,10 @@ edge and border widths. Hex colors can be entered with or without `#`; swatches
 show the web-safe colors actually used.
 For P3, enable the optional sun-highlight toggle in Tile colors to split
 thick-rhomb suns into two deterministic accent classes with separate colors.
+Optional orientation and vertex-valence colors can also be enabled there; the
+selected priority determines which enabled rule colors each tile. See the
+[coloring contract](./docs/cli_and_config.md#p3-color-differentiation) for
+classification details and limitations.
 The summary reports the effective edge and generation count. The edge profile
 selector applies one experimental profile to the whole pattern.
 For parabolic edges, adjust intensity with the slider or numeric field:

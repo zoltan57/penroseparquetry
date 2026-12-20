@@ -9,9 +9,21 @@ from shapely.geometry import Point, Polygon, box
 from .edge_profiles import ProfileKind, validate_parabolic_apex, validate_parabolic_intensity
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
-from .p3_tiling import generate_p3
+from .p3_tiling import P3_COLOR_RULES, generate_p3
 
 WEBSafe_LEVELS = (0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF)
+P3_EXTRA_COLORS = {
+    "p3_orientation_1": "#339999",
+    "p3_orientation_2": "#FFCC66",
+    "p3_orientation_3": "#FF9966",
+    "p3_orientation_4": "#CC3333",
+    "p3_orientation_5": "#996699",
+    "p3_vertex_3": "#99CCFF",
+    "p3_vertex_4": "#3399CC",
+    "p3_vertex_5": "#FFCC00",
+    "p3_vertex_6": "#FF9900",
+    "p3_vertex_7": "#CC3333",
+}
 
 
 def snap_websafe(hex_color: str) -> str:
@@ -57,6 +69,7 @@ class LayoutSpec:
             "p3_thin": "#FFFF00",
             "p3_thick_sun_white": "#FFCC00",
             "p3_thick_sun_black": "#CC3333",
+            **P3_EXTRA_COLORS,
             # P2 kites & darts
             "p2_kite": "#003366",
             "p2_dart": "#FFCC00",
@@ -76,6 +89,9 @@ class LayoutSpec:
     edge_profile: ProfileKind | None = None
     parabolic_intensity: float = 100.0
     parabolic_apex: float = 30.0
+    p3_orientation_highlight: bool = False
+    p3_vertex_highlight: bool = False
+    p3_color_priority: tuple[str, ...] = P3_COLOR_RULES
 
 
 @dataclass
@@ -175,6 +191,17 @@ def _build_tile_pieces(
 
 
 def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
+    for rule, enabled in (
+        ("orientation", spec.p3_orientation_highlight),
+        ("vertex", spec.p3_vertex_highlight),
+    ):
+        if enabled:
+            missing = [
+                key for key in P3_EXTRA_COLORS
+                if key.startswith(f"p3_{rule}_") and key not in spec.tile_colors
+            ]
+            if missing:
+                raise ValueError(f"Missing P3 {rule} colors: {', '.join(missing)}")
     max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
     raw_tiles, effective_edge, effective_ngen = generate_p3(
         min_edge=resolve_min_tile_edge(spec),
@@ -187,6 +214,9 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         parabolic_intensity=spec.parabolic_intensity,
         parabolic_apex=spec.parabolic_apex,
         sun_coloring=spec.p3_sun_highlight,
+        orientation_coloring=spec.p3_orientation_highlight,
+        vertex_coloring=spec.p3_vertex_highlight,
+        color_priority=spec.p3_color_priority,
     )
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles,
@@ -199,6 +229,12 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
             "p3_thick_sun_black": spec.tile_colors.get(
                 "p3_thick_sun_black", spec.tile_colors.get("p3_thick", "#003366")
             ),
+            **{
+                f"{kind}_{key.removeprefix('p3_')}": color
+                for key, color in spec.tile_colors.items()
+                if key.startswith(("p3_orientation_", "p3_vertex_"))
+                for kind in ("p3_thick", "p3_thin")
+            },
         },
         field,
         bleed_zone,

@@ -39,7 +39,22 @@
         <section>
           <h2>Tile colors</h2>
           <p class="hint">The swatch shows the nearest web-safe color.</p>
-          <label id="p3-sun-highlight-row" class="inline"><input type="checkbox" name="p3_sun_highlight"> Split P3 sun motifs into two accent colors</label>
+          <div id="p3-color-rules">
+            <label class="inline"><input type="checkbox" name="p3_sun_highlight"> Split P3 sun motifs into two accent colors</label>
+            <label class="inline"><input type="checkbox" name="p3_orientation_highlight"> Color by orientation</label>
+            <label class="inline"><input type="checkbox" name="p3_vertex_highlight"> Color by vertex valence</label>
+            <label>Color priority (first match wins)
+              <select name="p3_color_priority">
+                <option value="sun,orientation,vertex">Sun → orientation → vertex</option>
+                <option value="sun,vertex,orientation">Sun → vertex → orientation</option>
+                <option value="orientation,sun,vertex">Orientation → sun → vertex</option>
+                <option value="orientation,vertex,sun">Orientation → vertex → sun</option>
+                <option value="vertex,sun,orientation">Vertex → sun → orientation</option>
+                <option value="vertex,orientation,sun">Vertex → orientation → sun</option>
+              </select>
+            </label>
+            <p class="hint">The first matching rule wins. Orientation matches every rhomb. Vertex coloring uses the highest complete junction valence touching a tile, so some valence colors may not appear.</p>
+          </div>
           <div id="colors"></div>
         </section>
         <section><h2>Borders</h2><p class="hint">Outer to inner; enable up to three bands.</p><div id="borders"></div></section>
