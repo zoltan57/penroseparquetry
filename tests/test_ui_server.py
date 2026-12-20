@@ -1,5 +1,6 @@
 import http.client
 import json
+import socket
 import tempfile
 import threading
 import unittest
@@ -7,7 +8,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from penroseparquetry.cli import load_cfg
-from penroseparquetry.ui.server import DashboardServer
+from penroseparquetry.ui.server import DashboardHandler, DashboardServer
 from penroseparquetry.ui.settings import settings_from_config
 
 
@@ -49,6 +50,44 @@ class DashboardServerTests(unittest.TestCase):
             return response.status, json.loads(response.read())
         finally:
             connection.close()
+
+    def test_disconnected_client_does_not_trigger_a_second_response(self):
+        for body in ("{}", "{"):
+            server_socket, client_socket = socket.socketpair()
+            with self.subTest(body=body), server_socket, client_socket:
+                request = (
+                    "POST /api/bootstrap HTTP/1.1\r\n"
+                    f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+                    f"Origin: {self.origin}\r\n"
+                    f"X-Dashboard-Token: {self.server.token}\r\n"
+                    "Content-Type: application/json\r\n"
+                    f"Content-Length: {len(body)}\r\n\r\n{body}"
+                )
+                client_socket.sendall(request.encode("ascii"))
+                client_socket.close()
+                with self.assertLogs("penroseparquetry.ui.server", level="WARNING") as logs:
+                    DashboardHandler(server_socket, ("127.0.0.1", 0), self.server)
+                self.assertIn("Client disconnected", "\n".join(logs.output))
+
+    def test_profile_selection_preview_export_and_config_round_trip(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        self.assertEqual(settings["edge_profile"], "straight")
+        settings["tiling_family"] = "P2"
+        straight = self.post("/api/preview", settings)
+        settings["edge_profile"] = "puzzle"
+        status, profiled = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, profiled)
+        self.assertNotEqual(straight[1]["tiles_bleed_svg"], profiled["tiles_bleed_svg"])
+        status, saved = self.post("/api/save-svg", settings)
+        self.assertEqual(status, 200, saved)
+        path = self.root / "images" / "rectangle120_profiled_puzzle_tiles_bleed.svg"
+        self.assertEqual(path.read_text(encoding="utf-8"), profiled["tiles_bleed_svg"])
+        self.assertNotIn("edge_profile", load_cfg(self.config))
+        status, saved = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, saved)
+        self.assertEqual(settings_from_config(self.config)["edge_profile"], "puzzle")
+        settings["edge_profile"] = "invalid"
+        self.assertEqual(self.post("/api/preview", settings)[0], 400)
 
     def test_preview_conversion_and_explicit_saves(self):
         status, bootstrap = self.post("/api/bootstrap", {})

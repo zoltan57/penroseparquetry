@@ -20,6 +20,8 @@ class DashboardState:
             raise ValueError("Unsupported shape")
         if spec.tiling_family not in ("P1", "P2", "P3"):
             raise ValueError("Unsupported tiling family")
+        if spec.edge_profile not in (None, "parabolic", "spike", "puzzle"):
+            raise ValueError("Unsupported edge profile")
         if spec.seed_kind not in ("star", "sun"):
             raise ValueError("Seed must be star or sun")
         if not math.isfinite(spec.width) or spec.width <= 0:

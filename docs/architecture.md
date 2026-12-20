@@ -22,6 +22,8 @@ The CLI and local browser dashboard share the same layout pipeline:
   - labelled P1 prototile composition, patch generation, and geometry checks
 - `src/penroseparquetry/p2_tiling.py`
   - independent P2 kite-and-dart decomposition, rotation, and geometry checks
+- `src/penroseparquetry/edge_profiles.py`
+  - shared normalized edge profiles, scaled to individual edge chords
 - `src/penroseparquetry/penrose_workflow.py`
   - shared Penrose request validation, coverage checks, and patch-growth loop
   - normalized half-tile workflow used by P2 and P3
@@ -64,6 +66,11 @@ thick rhombs; their different vertex markings lead to distinct substitutions.
 Tests check rhomb geometry, vertex colors, matching arrow directions, shared
 edges, coverage, and overlap.
 
+The shared experimental profiles use the vertex and arrow markings to select
+complementary boundaries before validation and tile filtering. The older
+CLI-only P3 parabola uses different depths; see the
+[CLI contract](cli_and_config.md#p3-parabolic-edge-experiment).
+
 ### P2 decomposition
 
 The P2 generator uses kite and dart geometry and triangular decomposition from
@@ -76,7 +83,8 @@ edge-to-edge joins, coverage, and overlap. For whole P2 tiles, matching vertex
 colors implement the rule shown in figure 10.3.10; the additional arrow
 condition in figure 10.3.14 applies to their triangular halves. These finite
 checks do not prove global extendability. P2 is independent of the P1 and
-P3 generators.
+P3 generators. Its experimental profiles derive class and direction from
+vertex colors and individual edge lengths.
 
 ### P1 decomposition
 
@@ -97,6 +105,13 @@ The selected seed is centered; `sun` denotes the pentagon seed.
 The composition handles all six labelled types, including children that extend
 across parent edges. Tests check adjacent patches, matching labels, and repeated
 generations; finite checks do not prove global extendability.
+
+The shared edge experiment uses each retained P1 label to create a
+complementary parabolic, triangular, or puzzle-piece profile before coverage
+checks and tile filtering. One profile shape is selected for the whole pattern.
+It does not change the decomposition. The
+[CLI contract](cli_and_config.md#matching-edge-experiments) describes the
+shared CLI, config and dashboard option and its limitations.
 
 ### Responsibilities and interface
 

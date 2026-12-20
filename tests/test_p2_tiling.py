@@ -28,6 +28,50 @@ def vertex_matching(tiles, edge):
 
 
 class P2TilingTests(unittest.TestCase):
+    def test_profiled_edges_match_for_both_p2_lengths(self):
+        from penroseparquetry.p2_tiling import _inflate, _profiled_edges, _seed
+
+        for seed in ("sun", "star"):
+            tiles = _seed(seed)
+            for _ in range(3):
+                tiles = _inflate(tiles)
+            for style in ("parabolic", "spike", "puzzle"):
+                with self.subTest(seed=seed, style=style):
+                    shared = {}
+                    for tile in tiles:
+                        for points in _profiled_edges(tile, 1, 1 + 0j, style):
+                            key = tuple(sorted(
+                                (round(point.real, 7), round(point.imag, 7))
+                                for point in (points[0], points[-1])
+                            ))
+                            shared.setdefault(key, []).append(
+                                LineString([(point.real, point.imag) for point in points])
+                            )
+                    lengths = set()
+                    for profiles in shared.values():
+                        self.assertLessEqual(len(profiles), 2)
+                        if len(profiles) == 2:
+                            self.assertLess(profiles[0].hausdorff_distance(profiles[1]), 1e-7)
+                            endpoints = list(profiles[0].coords)
+                            lengths.add(round(math.dist(endpoints[0], endpoints[-1]), 6))
+                    self.assertEqual(lengths, {1.0, round(PHI, 6)})
+
+    def test_profiled_tiles_cover_target_without_overlaps(self):
+        from penroseparquetry.p2_tiling import generate_p2
+
+        for seed in ("sun", "star"):
+            for style in ("parabolic", "spike", "puzzle"):
+                with self.subTest(seed=seed, style=style):
+                    tiles, edge, _ = generate_p2(
+                        25, 70, ngen=3, seed_kind=seed, rotation_deg=23,
+                        profile_kind=style,
+                    )
+                    polygons = [polygon for _, polygon in tiles]
+                    coverage = unary_union(polygons)
+                    self.assertTrue(all(poly.is_valid and not poly.is_empty for poly in polygons))
+                    self.assertLess(Point(0, 0).buffer(70).difference(coverage).area, edge**2 * 1e-8)
+                    self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
+
     def test_seed_motifs_are_five_complete_tiles(self):
         from penroseparquetry.p2_tiling import generate_p2
 

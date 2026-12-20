@@ -6,6 +6,7 @@ from typing import Literal
 from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
+from .edge_profiles import ProfileKind
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
 from .p3_tiling import generate_p3
@@ -66,6 +67,10 @@ class LayoutSpec:
             "diamond": "#FF9900",
         }
     )
+    p3_parabolic: bool = False
+    p1_profiled: bool = False
+    p1_profile_kind: ProfileKind = "spike"
+    edge_profile: ProfileKind | None = None
 
 
 @dataclass
@@ -172,6 +177,8 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         ngen=spec.ngen,
         seed_kind=spec.seed_kind,
         rotation_deg=spec.rotation_deg,
+        parabolic=spec.p3_parabolic,
+        profile_kind=spec.edge_profile,
     )
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles,
@@ -186,6 +193,12 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
 
 
 def build_layout(spec: LayoutSpec) -> LayoutResult:
+    if spec.edge_profile is not None and (spec.p1_profiled or spec.p3_parabolic):
+        raise ValueError("Choose only one edge profile option")
+    if spec.p3_parabolic and spec.tiling_family != "P3":
+        raise ValueError("Parabolic edges are available only for P3")
+    if spec.p1_profiled and spec.tiling_family != "P1":
+        raise ValueError("Profiled edges are available only for P1")
     outer, bands, field, bleed_zone = build_borders_and_field(spec)
     if spec.tiling_family == "P3":
         tiles, interior_count, overlap_count, eff_edge, eff_ngen = generate_p3_tiles(
@@ -203,6 +216,7 @@ def build_layout(spec: LayoutSpec) -> LayoutResult:
             ngen=spec.ngen,
             seed_kind=spec.seed_kind,
             rotation_deg=spec.rotation_deg,
+            profile_kind=spec.edge_profile,
         )
         tiles, interior_count, overlap_count = _build_tile_pieces(
             raw_tiles, spec.tile_colors, field, bleed_zone
@@ -276,7 +290,16 @@ def render_tiles_bleed_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     pad = 10.0 if u == "mm" else 0.25
     stroke_tile = 0.2 if u == "mm" else 0.008
 
-    lines = _svg_header(result.bleed_zone.bounds, pad, u)
+    bounds = result.bleed_zone.bounds
+    if spec.p3_parabolic or spec.p1_profiled or spec.edge_profile is not None:
+        # Include whole profiled tiles without changing the straight-tile viewport.
+        for tile in result.tiles:
+            minx, miny, maxx, maxy = tile.poly.bounds
+            bounds = (
+                min(bounds[0], minx), min(bounds[1], miny),
+                max(bounds[2], maxx), max(bounds[3], maxy),
+            )
+    lines = _svg_header(bounds, pad, u)
     lines.append(f'  <g id="veneer_tiles" stroke="#222222" stroke-width="{stroke_tile}">')
     for t in result.tiles:
         opacity = "1.0" if t.full_interior else "0.65"
@@ -365,6 +388,8 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         ngen=spec.ngen,
         seed_kind=spec.seed_kind,
         rotation_deg=spec.rotation_deg,
+        profiled=spec.p1_profiled or spec.edge_profile is not None,
+        profile_kind=spec.edge_profile or spec.p1_profile_kind,
     )
 
     pieces, interior_count, overlap_count = _build_tile_pieces(

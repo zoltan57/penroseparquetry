@@ -11,6 +11,7 @@ from shapely import set_precision
 from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from .edge_profiles import ProfileKind, profiled_edge as _profiled_edge
 from .penrose_workflow import PenroseRequest, grow_patch, validated_coverage
 
 PentagonKind = Literal["pentagon_a", "pentagon_b", "pentagon_c"]
@@ -227,6 +228,9 @@ def generate_p1(
     ngen: int,
     seed_kind: str = "star",
     rotation_deg: float = 0.0,
+    *,
+    profiled: bool = False,
+    profile_kind: ProfileKind = "spike",
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P1 tiles covering a disk centered at the origin.
 
@@ -235,6 +239,8 @@ def generate_p1(
     rounded on a grid of 1e-9 times the tile edge.
     """
     PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg).validate()
+    if profile_kind not in ("parabolic", "spike", "puzzle"):
+        raise ValueError(f"Unknown P1 edge profile: {profile_kind}")
 
     side = min_edge
     grid = side * 1e-9
@@ -251,11 +257,23 @@ def generate_p1(
     target = Point(0, 0).buffer(radius, quad_segs=quad_segments)
 
     def assess(patch: tuple[MarkedTile, ...]) -> tuple[bool, tuple[list[Polygon], BaseGeometry]]:
+        def polygon_vertices(tile: MarkedTile) -> tuple[complex, ...]:
+            if not profiled:
+                return tile.vertices
+            return tuple(
+                point
+                for index, start in enumerate(tile.vertices)
+                for point in _profiled_edge(
+                    start, tile.vertices[(index + 1) % len(tile.vertices)],
+                    tile.edge_labels[index], profile_kind,
+                )[:-1]
+            )
+
         polygons = [
             set_precision(
                 Polygon([
                     (point.real, point.imag)
-                    for point in (vertex * rotation for vertex in tile.vertices)
+                    for point in (vertex * rotation for vertex in polygon_vertices(tile))
                 ]),
                 grid,
             )

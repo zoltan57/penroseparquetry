@@ -43,6 +43,12 @@ uv run penroseparquetry --shape oval --width 406.4 --height 300 --units mm --til
 `ngen` controls tile density until the minimum tile edge is reached. If height
 is omitted, it defaults to width; specify both dimensions for a non-circular oval.
 
+Add `--edge-profile parabolic` (or `spike` or `puzzle`) to experiment with
+matching-edge profiles for any family. The default is `straight`; profiles can
+also be selected in the dashboard or saved in the config. See the
+[CLI contract](./docs/cli_and_config.md#matching-edge-experiments) for
+limitations and the earlier family-specific prototypes.
+
 ### Dashboard
 
 ```bash
@@ -60,7 +66,8 @@ errors. Use the mouse wheel or zoom buttons and drag to pan. Circle width is
 the diameter, and changing units converts dimensions, including the minimum
 edge and border widths. Hex colors can be entered with or without `#`; swatches
 show the web-safe colors actually used.
-The summary reports the effective edge and generation count.
+The summary reports the effective edge and generation count. The edge profile
+selector applies one experimental profile to the whole pattern.
 
 Choose **Combined**, **Tiles + bleed**, or **Borders** to switch views without
 regenerating. The combined view shows tiles trimmed to the inner field, with

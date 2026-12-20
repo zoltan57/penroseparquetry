@@ -10,6 +10,7 @@
 
 - `shape`: `circle` | `oval` | `rectangle`
 - `tiling-family`: `P3` | `P2` | `P1`
+- `edge_profile`: `straight` | `parabolic` | `spike` | `puzzle` (default `straight`)
 - `units`: `mm` | `in`
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
@@ -47,7 +48,7 @@ Macros use requested settings after CLI overrides, not the generator's effective
 generation count or tile edge. Defaults are resolved, including height, bleed,
 and minimum edge. Supported names are layout options (`shape`, `width`, `height`,
 `units`, `bleed`, `ngen`, `min_tile_edge`, `seed`, `rotate`, `tiling_family`),
-`border_1` through `border_3`, color options in the family sections, and
+`edge_profile`, `border_1` through `border_3`, color options in the family sections, and
 `out_dir`. Border macros use the selected bands in order and are blank for
 absent bands. Filename-invalid characters in macro values become underscores;
 for example, `5:#003300` becomes `5_#003300`. Literal path separators and
@@ -85,6 +86,51 @@ explicitly if the requested generations would require more than 20,000 tiles. Th
 conservative and can require substantially more tiles than an elongated shape.
 Inspect layouts before fabrication.
 
+### Matching-edge experiments
+
+Run, for example:
+
+```bash
+uv run penroseparquetry --tiling-family P2 --edge-profile parabolic --prefix trial
+```
+
+The CLI, config `[layout] edge_profile`, and dashboard select one edge shape
+for the entire P1, P2, or P3 pattern: `straight`, `parabolic`, `spike`, or
+`puzzle` (a polygonal puzzle-piece approximation). `--edge-profile straight`
+overrides a profiled config. Preview and SVG saving do not save config changes;
+use the separate dashboard action to do that.
+
+Each family's matching information determines the profile class and direction:
+P1 uses its signed edge labels, P2 uses vertex colors and edge lengths, and P3
+uses vertex roles and arrow directions. Classes `0`, `1`, and `2`
+have depths of 3.5%, 5.5%, and 7.5% of the straight edge length; positive
+P1 labels protrude and negative labels indent. Matching edges have the same
+shared boundary. Profiles scale with each edge's chord, including P2's unequal
+side lengths. The reported edge is the original straight chord, not the longer
+profiled edge.
+
+Profiled outputs add `_profiled_<style>` after the requested prefix, for
+example `trial_profiled_parabolic_tiles_bleed.svg`. Ordinary straight-edged
+files remain separate. The tiles SVG viewport includes the whole selected
+tiles, and the borders SVG is unchanged.
+
+All profiles use straight SVG segments. The parabolic profile uses 32
+segments; before rounding, its maximum deviation from the ideal parabola is
+less than 0.000074 times the edge chord. The spike and puzzle profiles are
+defined directly by straight segments. Geometry is rounded to the family
+precision grid and SVG coordinates to five decimal places in the selected
+units. Finite tests check matching boundaries, coverage, and overlap,
+but do not prove global extendability or that mismatched physical pieces
+cannot be forced together. Account for tool width, material, and fit
+tolerances, and inspect designs before fabrication.
+
+The earlier CLI-only P1 option `--p1-profiled` remains available; it defaults
+to `spike` and accepts `parabolic` or `puzzle`. Its output suffix is
+`_profiled` for spike and `_profiled_<style>` otherwise. The older
+`--p3-parabolic` prototype described below uses different curve depths.
+Either legacy option overrides a configured shared profile, and the CLI
+rejects combining profile options.
+
 P2 begins with five kites (`sun`) or five darts (`star`) around the center.
 Its triangle-based decomposition completes boundary halves to produce whole
 kites and darts; the center motif can change with decomposition. P2 uses the
@@ -99,6 +145,34 @@ thin rhombs. Both `sun` and `star` start with five thick rhombs around the
 center, but use different vertex markings, producing different patterns after
 decomposition. P3 uses the same conservative bleed-zone disk,
 precision grid, coverage and overlap tolerances, and 20,000-tile limit as P2.
+
+### P3 parabolic-edge experiment
+
+Run, for example:
+
+```bash
+uv run penroseparquetry --tiling-family P3 --p3-parabolic --prefix trial
+```
+
+This CLI-only option replaces the straight P3 rhomb edges with complementary
+quadratic profiles derived from the existing vertex colors and edge arrows.
+It rejects P1 and P2. It is not a config or dashboard setting. The reported
+tile edge is the length of the straight chord between its original vertices.
+
+The three filenames use the suffix `_parabolic` after the requested prefix,
+for example `trial_parabolic_tiles_bleed.svg`; running with the same prefix
+without the option writes the ordinary, straight-edged files separately. The
+tiles SVG's viewport includes the whole curved tiles selected by the bleed
+zone. The borders SVG is unchanged.
+
+Each parabolic edge is approximated with 32 straight SVG segments, not an
+exact SVG curve. Before coordinate rounding, the maximum approximation error
+is less than 0.00006 times the tile edge. Geometry is subsequently rounded to
+the P3 precision grid and SVG coordinates to five decimal places in the
+selected units. Coverage, overlap, and finite local edge-matching tests are
+promising, but do not prove global extendability or equivalence to any
+published curved-tile construction. Inspect and validate the exported designs
+and tolerances before fabrication.
 
 ## Error behavior
 

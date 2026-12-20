@@ -76,6 +76,18 @@ def resolve_filename_prefix(
     return prefix
 
 
+def resolve_output_prefix(template: str, values: dict[str, Any], spec: LayoutSpec) -> str:
+    prefix = resolve_filename_prefix(template, values, spec)
+    if spec.p3_parabolic:
+        return prefix + "_parabolic"
+    if spec.p1_profiled:
+        suffix = "" if spec.p1_profile_kind == "spike" else f"_{spec.p1_profile_kind}"
+        return prefix + "_profiled" + suffix
+    if spec.edge_profile is not None:
+        return prefix + f"_profiled_{spec.edge_profile}"
+    return prefix
+
+
 def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
     """Load settings from a .cfg file into a flat dictionary."""
     settings: dict[str, Any] = {}
@@ -115,6 +127,8 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
             settings["rotate"] = float(sec["rotate"])
         if "tiling_family" in sec and sec["tiling_family"].strip():
             settings["tiling_family"] = sec["tiling_family"].strip().upper()
+        if "edge_profile" in sec and sec["edge_profile"].strip():
+            settings["edge_profile"] = sec["edge_profile"].strip().lower()
 
     if cp.has_section("borders"):
         sec = cp["borders"]
@@ -247,6 +261,25 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="Pattern rotation in degrees",
     )
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument(
+        "--p3-parabolic",
+        action="store_true",
+        help="Experiment with parabolic P3 tile edges (P3 only)",
+    )
+    profiles.add_argument(
+        "--p1-profiled",
+        nargs="?",
+        choices=("parabolic", "spike", "puzzle"),
+        const="spike",
+        default=None,
+        help="Experiment with P1 edge profiles (default: spike; P1 only)",
+    )
+    profiles.add_argument(
+        "--edge-profile",
+        choices=("straight", "parabolic", "spike", "puzzle"),
+        help="Edge profile for any tiling family (default: straight)",
+    )
     parser.add_argument(
         "--thick-color",
         default=argparse.SUPPRESS,
@@ -274,6 +307,7 @@ def build_parser() -> argparse.ArgumentParser:
 def default_settings() -> dict[str, Any]:
     return {
         "tiling_family": "P3",
+        "edge_profile": "straight",
         "shape": "rectangle",
         "width": 406.4,
         "height": None,
@@ -302,6 +336,9 @@ def default_settings() -> dict[str, Any]:
         "prefix": None,
     }
 def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
+    profile = merged["edge_profile"]
+    if profile not in ("straight", "parabolic", "spike", "puzzle"):
+        raise ValueError("Edge profile must be straight, parabolic, spike, or puzzle")
     units = merged["units"]
     width = float(merged["width"])
     height = float(merged["height"]) if merged["height"] is not None else width
@@ -328,6 +365,7 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
         seed_kind=merged["seed"],
         rotation_deg=float(merged["rotate"]),
         tiling_family=merged["tiling_family"],
+        edge_profile=None if profile == "straight" else profile,
         tile_colors={
             "p3_thick": merged["thick_color"],
             "p3_thin": merged["thin_color"],
@@ -355,16 +393,22 @@ def main() -> None:
     merged = default_settings()
     merged.update(cfg)
     for key, val in vars(args).items():
-        if key != "config" and key != "no_borders":
+        if key not in ("config", "no_borders", "p3_parabolic", "p1_profiled", "edge_profile"):
             merged["borders" if key == "border" else key] = val
     if args.no_borders:
         merged["borders"] = []
-
-    spec = layout_spec_from_settings(merged)
-    units = spec.units
+    if args.edge_profile is not None:
+        merged["edge_profile"] = args.edge_profile
+    elif args.p3_parabolic or args.p1_profiled is not None:
+        merged["edge_profile"] = "straight"
     out_dir = Path(merged["out_dir"])
     try:
-        prefix = resolve_filename_prefix(
+        spec = layout_spec_from_settings(merged)
+        spec.p3_parabolic = args.p3_parabolic
+        spec.p1_profiled = args.p1_profiled is not None
+        spec.p1_profile_kind = args.p1_profiled or "spike"
+        units = spec.units
+        prefix = resolve_output_prefix(
             str(merged["prefix"]) if merged["prefix"] is not None else "[shape][width]",
             merged,
             spec,

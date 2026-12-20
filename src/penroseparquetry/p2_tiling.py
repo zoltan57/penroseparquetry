@@ -10,6 +10,7 @@ from typing import Literal
 from shapely import set_precision
 from shapely.geometry import Polygon
 
+from .edge_profiles import ProfileKind, profiled_edge
 from .penrose_workflow import PenroseRequest, generate_half_tile_patch
 
 
@@ -95,19 +96,56 @@ def _polygons(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygo
     return polygons
 
 
+def _profiled_edges(
+    tile: _Tile, edge: float, rotation: complex, profile_kind: ProfileKind
+) -> tuple[tuple[complex, ...], ...]:
+    vertices = tile.vertices()
+    result = []
+    for index, start in enumerate(vertices):
+        end = vertices[(index + 1) % 4]
+        # Direct each edge from the green-marked vertex and distinguish its length.
+        is_axis = index in (0, 2)
+        green_start = is_axis == (tile.kind == "p2_kite")
+        is_long = (index in (0, 3)) == (tile.kind == "p2_kite")
+        label = ("+" if green_start else "-") + ("1" if is_long else "0")
+        points = profiled_edge(start, end, label, profile_kind)
+        result.append(tuple(point * rotation * edge for point in points))
+    return tuple(result)
+
+
+def _profiled_polygons(
+    tiles: list[_Tile], edge: float, rotation: complex, profile_kind: ProfileKind
+) -> list[Polygon]:
+    polygons = []
+    for tile in tiles:
+        points = [point for curve in _profiled_edges(tile, edge, rotation, profile_kind) for point in curve[:-1]]
+        polygons.append(set_precision(Polygon([(p.real, p.imag) for p in points]), edge * _GRID))
+    return polygons
+
+
 def generate_p2(
     min_edge: float,
     target_radius: float,
     ngen: int,
     seed_kind: str = "star",
     rotation_deg: float = 0.0,
+    *,
+    profile_kind: ProfileKind | None = None,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole kites and darts covering a disk centered at the origin.
 
     The edge is the shorter side of each tile. Each generation applies a
     phi-scale P2 decomposition and completes boundary half-tiles.
     """
+    if profile_kind is not None and profile_kind not in ("parabolic", "spike", "puzzle"):
+        raise ValueError(f"Unknown edge profile: {profile_kind}")
+
+    def polygons_for(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygon]:
+        if profile_kind is None:
+            return _polygons(tiles, edge, rotation)
+        return _profiled_polygons(tiles, edge, rotation, profile_kind)
+
     return generate_half_tile_patch(
         PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg),
-        "P2", _seed, _inflate, _polygons, lambda tile: tile.kind,
+        "P2", _seed, _inflate, polygons_for, lambda tile: tile.kind,
     )

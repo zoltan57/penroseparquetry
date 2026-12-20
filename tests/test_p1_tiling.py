@@ -5,7 +5,7 @@ import math
 import unittest
 
 from shapely import set_precision
-from shapely.geometry import LineString, Polygon
+from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
 from penroseparquetry.p1_tiling import (
@@ -164,6 +164,103 @@ class PentagonDecompositionTests(unittest.TestCase):
         self.assertEqual({tile.tile_type for tile in tiles}, {
             "pentagon_a", "pentagon_b", "pentagon_c", "star", "boat", "diamond"
         })
+
+    def test_profiled_edges_match_opposite_labels_and_distinguish_classes(self):
+        from penroseparquetry.p1_tiling import _profiled_edge, make_seed
+
+        profiles = []
+        for edge_class in ("0", "1", "2"):
+            forward = _profiled_edge(0j, 1 + 0j, f"+{edge_class}")
+            reverse = _profiled_edge(1 + 0j, 0j, f"-{edge_class}")
+            line = LineString([(point.real, point.imag) for point in forward])
+            matching = LineString([(point.real, point.imag) for point in reverse])
+            self.assertLess(line.hausdorff_distance(matching), 1e-10)
+            for other in profiles:
+                self.assertGreater(line.hausdorff_distance(other), 0.001)
+            profiles.append(line)
+
+        tiles = (make_seed("star", 1),)
+        for _ in range(3):
+            tiles = tuple(child for tile in tiles for child in decompose(tile))
+        shared_edges = {}
+        for tile in tiles:
+            for index, start in enumerate(tile.vertices):
+                end = tile.vertices[(index + 1) % len(tile.vertices)]
+                label = tile.edge_labels[index]
+                key = tuple(sorted((self.point_key(start), self.point_key(end))))
+                points = _profiled_edge(start, end, label)
+                line = LineString([(point.real, point.imag) for point in points])
+                shared_edges.setdefault(key, []).append((label, line))
+        classes = set()
+        for edges in shared_edges.values():
+            if len(edges) == 2:
+                (first_label, first), (second_label, second) = edges
+                self.assertEqual(first_label[1:], second_label[1:])
+                self.assertNotEqual(first_label[0], second_label[0])
+                self.assertLess(first.hausdorff_distance(second), 1e-7)
+                classes.add(first_label[1:])
+        self.assertEqual(classes, {"0", "1", "2"})
+
+    def test_profiled_tiles_cover_target_without_overlaps(self):
+        from penroseparquetry.p1_tiling import generate_p1
+
+        for seed in ("sun", "star"):
+            for rotation in (0, 23):
+                with self.subTest(seed=seed, rotation=rotation):
+                    tiles, edge, _ = generate_p1(
+                        10, 80, ngen=4, seed_kind=seed,
+                        rotation_deg=rotation, profiled=True,
+                    )
+                    polygons = [polygon for _, polygon in tiles]
+                    coverage = unary_union(polygons)
+                    self.assertTrue(all(poly.is_valid and not poly.is_empty for poly in polygons))
+                    self.assertGreater(min(len(poly.exterior.coords) for poly in polygons), 5)
+                    self.assertLess(Point(0, 0).buffer(80).difference(coverage).area, edge**2 * 1e-8)
+                    self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
+
+    def test_selectable_profiles_match_shared_edges_and_have_distinct_shapes(self):
+        from penroseparquetry.p1_tiling import _profiled_edge
+
+        styles = {}
+        for style in ("parabolic", "spike", "puzzle"):
+            for edge_class in ("0", "1", "2"):
+                with self.subTest(style=style, edge_class=edge_class):
+                    forward = _profiled_edge(0j, 1 + 0j, f"+{edge_class}", style)
+                    reverse = _profiled_edge(1 + 0j, 0j, f"-{edge_class}", style)
+                    line = LineString([(point.real, point.imag) for point in forward])
+                    self.assertLess(line.hausdorff_distance(
+                        LineString([(point.real, point.imag) for point in reverse])
+                    ), 1e-10)
+                    if edge_class == "2":
+                        styles[style] = line
+        self.assertTrue(all(
+            styles[first].hausdorff_distance(styles[second]) > 0.001
+            for first, second in (("spike", "parabolic"), ("spike", "puzzle"), ("parabolic", "puzzle"))
+        ))
+        self.assertTrue(any(
+            next_point[0] < point[0]
+            for point, next_point in zip(styles["puzzle"].coords, list(styles["puzzle"].coords)[1:])
+        ))
+        for index in range(32):
+            position = (index + 0.5) / 32
+            point = Point(position, -0.075 * 4 * position * (1 - position))
+            self.assertLess(point.distance(styles["parabolic"]), 0.000074)
+
+    def test_selectable_profiles_cover_target_without_overlaps(self):
+        from penroseparquetry.p1_tiling import generate_p1
+
+        for style in ("parabolic", "spike", "puzzle"):
+            for seed in ("sun", "star"):
+                with self.subTest(style=style, seed=seed):
+                    tiles, edge, _ = generate_p1(
+                        10, 80, ngen=4, seed_kind=seed,
+                        rotation_deg=23, profiled=True, profile_kind=style,
+                    )
+                    polygons = [polygon for _, polygon in tiles]
+                    coverage = unary_union(polygons)
+                    self.assertTrue(all(poly.is_valid and not poly.is_empty for poly in polygons))
+                    self.assertLess(Point(0, 0).buffer(80).difference(coverage).area, edge**2 * 1e-8)
+                    self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
 
     def test_rejects_malformed_parent(self):
         with self.assertRaisesRegex(ValueError, "counterclockwise"):

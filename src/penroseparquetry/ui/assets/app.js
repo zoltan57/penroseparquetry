@@ -112,7 +112,7 @@ function refreshControls() {
 
 function setSettings(data) {
   for (const name of ["shape", "width", "height", "units", "bleed", "min_tile_edge",
-    "ngen", "seed", "rotate", "tiling_family", ...colorDefinitions.map(row => row[1])]) {
+    "ngen", "seed", "rotate", "tiling_family", "edge_profile", ...colorDefinitions.map(row => row[1])]) {
     form.elements[name].value = data[name] ?? "";
   }
   currentUnits = data.units;
@@ -147,7 +147,7 @@ function collect() {
     shape: form.elements.shape.value, width, height,
     units: currentUnits, bleed: number("bleed"), min_tile_edge: number("min_tile_edge", true),
     ngen: number("ngen"), seed: form.elements.seed.value, rotate: number("rotate"),
-    tiling_family: form.elements.tiling_family.value, borders: [],
+    tiling_family: form.elements.tiling_family.value, edge_profile: form.elements.edge_profile.value, borders: [],
     out_dir: document.querySelector("#out-dir").value,
     prefix: document.querySelector("#prefix").value,
   };

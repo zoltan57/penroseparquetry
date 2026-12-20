@@ -44,6 +44,7 @@ def settings_from_spec(spec: LayoutSpec, values: dict[str, Any]) -> dict[str, An
         "units": spec.units, "bleed": spec.bleed_margin, "ngen": spec.ngen,
         "min_tile_edge": spec.min_tile_edge, "seed": spec.seed_kind,
         "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
+        "edge_profile": spec.edge_profile or "straight",
         "borders": [
             {"thickness": b.thickness, "color": _normalize_color(b.color)} for b in spec.borders
         ],
@@ -57,7 +58,7 @@ def parse_settings(data: object) -> tuple[dict[str, Any], LayoutSpec]:
         raise ValueError("Settings must be an object")
     values = default_settings()
     try:
-        for key in ("shape", "units", "seed", "tiling_family", *COLOR_KEYS):
+        for key in ("shape", "units", "seed", "tiling_family", "edge_profile", *COLOR_KEYS):
             value = data[key]
             if not isinstance(value, str):
                 raise ValueError(f"{key} must be text")
@@ -120,6 +121,7 @@ def save_config(path: Path, values: dict[str, Any], spec: LayoutSpec) -> None:
             "units": spec.units, "bleed": spec.bleed_margin, "ngen": spec.ngen,
             "min_tile_edge": "" if spec.min_tile_edge is None else spec.min_tile_edge,
             "seed": spec.seed_kind, "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
+            "edge_profile": spec.edge_profile or "straight",
         },
         "borders": {
             f"border_{i + 1}": (

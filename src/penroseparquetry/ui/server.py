@@ -11,7 +11,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from ..cli import default_settings, layout_spec_from_settings, resolve_filename_prefix
+from ..cli import (
+    default_settings, layout_spec_from_settings, resolve_filename_prefix, resolve_output_prefix,
+)
 from ..layout import (
     render_borders_svg,
     render_tiles_bleed_svg,
@@ -56,8 +58,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'")
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.end_headers()
+            self.wfile.write(payload)
+        except ConnectionError as exc:
+            self.close_connection = True
+            _LOG.warning("Client disconnected while sending response to %s %s: %s",
+                         self.command, self.path, exc)
 
     def _json(self, status: int, data: object) -> None:
         self._respond(status, json.dumps(data, allow_nan=False).encode("utf-8"), "application/json")
@@ -139,7 +146,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
             return {"message": "Settings saved"}
         if self.path == "/api/save-svg":
             folder = output_directory(self.server.root, values["out_dir"])
-            prefix = resolve_filename_prefix(values["prefix"], values, spec)
+            prefix = resolve_output_prefix(values["prefix"], values, spec)
             with self.server.generation_lock:
                 image = render_preview(PreviewRequest(DashboardState(spec), None))
                 svgs = {
