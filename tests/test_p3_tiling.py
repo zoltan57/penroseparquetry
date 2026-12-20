@@ -20,7 +20,7 @@ class P3TilingTests(unittest.TestCase):
             tiles = _seed(seed)
             for _ in range(3):
                 tiles = _inflate(tiles)
-            for style in ("parabolic", "spike", "puzzle"):
+            for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                 with self.subTest(seed=seed, style=style):
                     shared = {}
                     for tile in tiles:
@@ -44,7 +44,7 @@ class P3TilingTests(unittest.TestCase):
         from penroseparquetry.p3_tiling import generate_p3
 
         for seed in ("sun", "star"):
-            for style in ("parabolic", "spike", "puzzle"):
+            for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                 with self.subTest(seed=seed, style=style):
                     tiles, edge, _ = generate_p3(
                         25, 70, ngen=3, seed_kind=seed, rotation_deg=23,

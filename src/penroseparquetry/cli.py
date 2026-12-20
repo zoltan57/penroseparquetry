@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from .edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
 from .layout import (
     BorderBand,
     LayoutSpec,
@@ -129,6 +130,10 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
             settings["tiling_family"] = sec["tiling_family"].strip().upper()
         if "edge_profile" in sec and sec["edge_profile"].strip():
             settings["edge_profile"] = sec["edge_profile"].strip().lower()
+        if "parabolic_intensity" in sec and sec["parabolic_intensity"].strip():
+            settings["parabolic_intensity"] = float(sec["parabolic_intensity"])
+        if "parabolic_apex" in sec and sec["parabolic_apex"].strip():
+            settings["parabolic_apex"] = float(sec["parabolic_apex"])
 
     if cp.has_section("borders"):
         sec = cp["borders"]
@@ -277,8 +282,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     profiles.add_argument(
         "--edge-profile",
-        choices=("straight", "parabolic", "spike", "puzzle"),
+        choices=("straight", *PROFILE_KINDS),
         help="Edge profile for any tiling family (default: straight)",
+    )
+    parser.add_argument(
+        "--parabolic-intensity", type=float, default=argparse.SUPPRESS,
+        help="Signed parabolic edge depth as a percentage of the default (-225 to 225; 0 is straight)",
+    )
+    parser.add_argument(
+        "--parabolic-apex", type=float, default=argparse.SUPPRESS,
+        help="Parabolic apex position as a percentage of the edge (25-75)",
     )
     parser.add_argument(
         "--thick-color",
@@ -308,6 +321,8 @@ def default_settings() -> dict[str, Any]:
     return {
         "tiling_family": "P3",
         "edge_profile": "straight",
+        "parabolic_intensity": 100.0,
+        "parabolic_apex": 30.0,
         "shape": "rectangle",
         "width": 406.4,
         "height": None,
@@ -337,8 +352,12 @@ def default_settings() -> dict[str, Any]:
     }
 def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
     profile = merged["edge_profile"]
-    if profile not in ("straight", "parabolic", "spike", "puzzle"):
-        raise ValueError("Edge profile must be straight, parabolic, spike, or puzzle")
+    if profile not in ("straight", *PROFILE_KINDS):
+        raise ValueError("Edge profile must be straight, parabolic, spike, puzzle, or spikes-and-arcs")
+    intensity = float(merged["parabolic_intensity"])
+    validate_parabolic_intensity(intensity)
+    apex = float(merged["parabolic_apex"])
+    validate_parabolic_apex(apex)
     units = merged["units"]
     width = float(merged["width"])
     height = float(merged["height"]) if merged["height"] is not None else width
@@ -366,6 +385,8 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
         rotation_deg=float(merged["rotate"]),
         tiling_family=merged["tiling_family"],
         edge_profile=None if profile == "straight" else profile,
+        parabolic_intensity=intensity,
+        parabolic_apex=apex,
         tile_colors={
             "p3_thick": merged["thick_color"],
             "p3_thin": merged["thin_color"],

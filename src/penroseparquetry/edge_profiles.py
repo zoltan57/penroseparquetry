@@ -1,8 +1,10 @@
 """Normalized, complementary profiles for marked tile edges."""
 
+import math
 from typing import Literal
 
-ProfileKind = Literal["parabolic", "spike", "puzzle"]
+ProfileKind = Literal["parabolic", "spike", "puzzle", "spikes-and-arcs"]
+PROFILE_KINDS = ("parabolic", "spike", "puzzle", "spikes-and-arcs")
 
 _PROFILE_DEPTHS = {"0": 0.035, "1": 0.055, "2": 0.075}
 _PUZZLE_PROFILE = (
@@ -12,19 +14,52 @@ _PUZZLE_PROFILE = (
 )
 
 
+def validate_parabolic_intensity(intensity: float) -> None:
+    if not math.isfinite(intensity) or not -225 <= intensity <= 225:
+        raise ValueError("Parabolic intensity must be between -225 and 225 percent")
+
+
+def validate_parabolic_apex(apex: float) -> None:
+    if not math.isfinite(apex) or not 25 <= apex <= 75:
+        raise ValueError("Parabolic apex position must be between 25 and 75 percent")
+
+
 def profiled_edge(
-    start: complex, end: complex, label: str, profile_kind: ProfileKind = "spike"
+    start: complex, end: complex, label: str, profile_kind: ProfileKind = "spike",
+    parabolic_intensity: float = 100.0,
+    parabolic_apex: float = 30.0,
 ) -> tuple[complex, ...]:
     depth = _PROFILE_DEPTHS[label[1:]]
     direction = -1 if label[0] == "+" else 1
-    if profile_kind == "spike":
-        profile = ((0.0, 0.0), (0.5, 1.0), (1.0, 0.0))
+    if profile_kind == "spike" or (profile_kind == "spikes-and-arcs" and label[1:] != "0"):
+        profile = ((0.0, 0.0), (0.25, 0.0), (0.25, 1.0), (0.4, 0.0), (1.0, 0.0))
+    elif profile_kind == "spikes-and-arcs":
+        profile = (
+            (0.0, 0.0),
+            *((0.325 - depth * math.cos(math.pi * i / 16),
+               math.sin(math.pi * i / 16)) for i in range(17)),
+            (1.0, 0.0),
+        )
     elif profile_kind == "parabolic":
-        profile = tuple((t, 4 * t * (1 - t)) for t in (i / 32 for i in range(33)))
+        validate_parabolic_intensity(parabolic_intensity)
+        validate_parabolic_apex(parabolic_apex)
+        if parabolic_intensity == 0:
+            return (start, end)
+        depth *= parabolic_intensity / 100
+        control = 2 * parabolic_apex / 100 - 0.5
+        profile = tuple(
+            (t * t + 2 * control * t * (1 - t), 4 * t * (1 - t))
+            for t in (i / 32 for i in range(33))
+        )
+        # Opposite class directions prevent crossings at narrow P3 corners.
+        if label[1:] == "1":
+            profile = tuple((1 - position, height) for position, height in reversed(profile))
     elif profile_kind == "puzzle":
         profile = _PUZZLE_PROFILE
     else:
         raise ValueError(f"Unknown edge profile: {profile_kind}")
+    if label[0] == "-":
+        profile = tuple((1 - position, height) for position, height in reversed(profile))
     edge = end - start
     return tuple(
         start + edge * (position + direction * 1j * depth * height)

@@ -89,6 +89,28 @@ class DashboardServerTests(unittest.TestCase):
         settings["edge_profile"] = "invalid"
         self.assertEqual(self.post("/api/preview", settings)[0], 400)
 
+    def test_parabolic_intensity_and_mixed_profile_round_trip(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        self.assertEqual(settings["parabolic_intensity"], 100)
+        settings["edge_profile"] = "parabolic"
+        settings["parabolic_intensity"] = 50
+        status, shallow = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, shallow)
+        settings["parabolic_intensity"] = -100
+        status, deep = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, deep)
+        self.assertNotEqual(shallow["tiles_bleed_svg"], deep["tiles_bleed_svg"])
+        settings["edge_profile"] = "spikes-and-arcs"
+        status, mixed = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, mixed)
+        status, saved = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, saved)
+        reloaded = settings_from_config(self.config)
+        self.assertEqual(reloaded["edge_profile"], "spikes-and-arcs")
+        self.assertEqual(reloaded["parabolic_intensity"], -100)
+        settings["parabolic_intensity"] = 226
+        self.assertEqual(self.post("/api/preview", settings)[0], 400)
+
     def test_preview_conversion_and_explicit_saves(self):
         status, bootstrap = self.post("/api/bootstrap", {})
         self.assertEqual(status, 200)

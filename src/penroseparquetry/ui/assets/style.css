@@ -15,6 +15,7 @@ label { display: block; font-size: .82rem; font-weight: 600; }
 input, select, button { font: inherit; }
 input:not([type=radio]):not([type=checkbox]):not([type=color]), select { display: block; width: 100%; margin-top: .25rem; padding: .42rem; border: 1px solid #aebcc4; border-radius: .3rem; }
 input:disabled { background: #eef1f2; color: #819099; }
+input[type=range] { padding: 0; border: 0; }
 fieldset { border: 0; padding: 0; margin: .8rem 0; }
 legend { font-size: .82rem; font-weight: 600; margin-bottom: .3rem; }
 .inline { display: inline-flex; gap: .3rem; align-items: center; margin-right: 1rem; font-weight: 400; }

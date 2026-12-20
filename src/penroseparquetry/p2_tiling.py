@@ -8,9 +8,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from shapely import set_precision
+from shapely.errors import GEOSException
 from shapely.geometry import Polygon
 
-from .edge_profiles import ProfileKind, profiled_edge
+from .edge_profiles import (
+    PROFILE_KINDS, ProfileKind, profiled_edge, validate_parabolic_apex, validate_parabolic_intensity,
+)
 from .penrose_workflow import PenroseRequest, generate_half_tile_patch
 
 
@@ -97,7 +100,9 @@ def _polygons(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygo
 
 
 def _profiled_edges(
-    tile: _Tile, edge: float, rotation: complex, profile_kind: ProfileKind
+    tile: _Tile, edge: float, rotation: complex, profile_kind: ProfileKind,
+    parabolic_intensity: float = 100.0,
+    parabolic_apex: float = 30.0,
 ) -> tuple[tuple[complex, ...], ...]:
     vertices = tile.vertices()
     result = []
@@ -108,18 +113,33 @@ def _profiled_edges(
         green_start = is_axis == (tile.kind == "p2_kite")
         is_long = (index in (0, 3)) == (tile.kind == "p2_kite")
         label = ("+" if green_start else "-") + ("1" if is_long else "0")
-        points = profiled_edge(start, end, label, profile_kind)
+        points = profiled_edge(start, end, label, profile_kind, parabolic_intensity, parabolic_apex)
         result.append(tuple(point * rotation * edge for point in points))
     return tuple(result)
 
 
 def _profiled_polygons(
-    tiles: list[_Tile], edge: float, rotation: complex, profile_kind: ProfileKind
+    tiles: list[_Tile], edge: float, rotation: complex, profile_kind: ProfileKind,
+    parabolic_intensity: float,
+    parabolic_apex: float,
 ) -> list[Polygon]:
     polygons = []
     for tile in tiles:
-        points = [point for curve in _profiled_edges(tile, edge, rotation, profile_kind) for point in curve[:-1]]
-        polygons.append(set_precision(Polygon([(p.real, p.imag) for p in points]), edge * _GRID))
+        points = [
+            point for curve in _profiled_edges(
+                tile, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex
+            )
+            for point in curve[:-1]
+        ]
+        polygon = Polygon([(p.real, p.imag) for p in points])
+        try:
+            polygons.append(set_precision(polygon, edge * _GRID))
+        except GEOSException as exc:
+            if profile_kind != "parabolic" or polygon.is_valid:
+                raise
+            raise ValueError(
+                "Parabolic edges intersect; adjust the apex or move intensity toward 0%"
+            ) from exc
     return polygons
 
 
@@ -131,19 +151,23 @@ def generate_p2(
     rotation_deg: float = 0.0,
     *,
     profile_kind: ProfileKind | None = None,
+    parabolic_intensity: float = 100.0,
+    parabolic_apex: float = 30.0,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole kites and darts covering a disk centered at the origin.
 
     The edge is the shorter side of each tile. Each generation applies a
     phi-scale P2 decomposition and completes boundary half-tiles.
     """
-    if profile_kind is not None and profile_kind not in ("parabolic", "spike", "puzzle"):
+    if profile_kind is not None and profile_kind not in PROFILE_KINDS:
         raise ValueError(f"Unknown edge profile: {profile_kind}")
+    validate_parabolic_intensity(parabolic_intensity)
+    validate_parabolic_apex(parabolic_apex)
 
     def polygons_for(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygon]:
         if profile_kind is None:
             return _polygons(tiles, edge, rotation)
-        return _profiled_polygons(tiles, edge, rotation, profile_kind)
+        return _profiled_polygons(tiles, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex)
 
     return generate_half_tile_patch(
         PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg),

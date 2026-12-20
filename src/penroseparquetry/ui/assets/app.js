@@ -99,6 +99,11 @@ for (let index = 0; index < 3; index++) {
 function refreshControls() {
   const circle = form.elements.shape.value === "circle";
   form.elements.height.disabled = circle;
+  const parabolic = form.elements.edge_profile.value === "parabolic";
+  form.elements.parabolic_intensity.disabled = !parabolic;
+  document.querySelector("#parabolic-slider").disabled = !parabolic;
+  form.elements.parabolic_apex.disabled = !parabolic;
+  document.querySelector("#parabolic-apex-slider").disabled = !parabolic;
   document.querySelector("#width-label").textContent = circle ? "Diameter" : "Width";
   for (const row of document.querySelectorAll("[data-family]")) {
     row.hidden = row.dataset.family !== form.elements.tiling_family.value;
@@ -112,10 +117,13 @@ function refreshControls() {
 
 function setSettings(data) {
   for (const name of ["shape", "width", "height", "units", "bleed", "min_tile_edge",
-    "ngen", "seed", "rotate", "tiling_family", "edge_profile", ...colorDefinitions.map(row => row[1])]) {
+    "ngen", "seed", "rotate", "tiling_family", "edge_profile", "parabolic_intensity", "parabolic_apex",
+    ...colorDefinitions.map(row => row[1])]) {
     form.elements[name].value = data[name] ?? "";
   }
   currentUnits = data.units;
+  document.querySelector("#parabolic-slider").value = data.parabolic_intensity;
+  document.querySelector("#parabolic-apex-slider").value = data.parabolic_apex;
   for (let i = 0; i < 3; i++) {
     const border = data.borders[i];
     form.elements[`border_enabled_${i}`].checked = Boolean(border);
@@ -147,7 +155,8 @@ function collect() {
     shape: form.elements.shape.value, width, height,
     units: currentUnits, bleed: number("bleed"), min_tile_edge: number("min_tile_edge", true),
     ngen: number("ngen"), seed: form.elements.seed.value, rotate: number("rotate"),
-    tiling_family: form.elements.tiling_family.value, edge_profile: form.elements.edge_profile.value, borders: [],
+    tiling_family: form.elements.tiling_family.value, edge_profile: form.elements.edge_profile.value,
+    parabolic_intensity: number("parabolic_intensity"), parabolic_apex: number("parabolic_apex"), borders: [],
     out_dir: document.querySelector("#out-dir").value,
     prefix: document.querySelector("#prefix").value,
   };
@@ -230,6 +239,15 @@ form.addEventListener("submit", event => {
 });
 form.addEventListener("input", event => {
   if (event.target.name === "units") return;
+  if (event.target.id === "parabolic-slider") {
+    form.elements.parabolic_intensity.value = event.target.value;
+  } else if (event.target.name === "parabolic_intensity") {
+    document.querySelector("#parabolic-slider").value = event.target.value;
+  } else if (event.target.id === "parabolic-apex-slider") {
+    form.elements.parabolic_apex.value = event.target.value;
+  } else if (event.target.name === "parabolic_apex") {
+    document.querySelector("#parabolic-apex-slider").value = event.target.value;
+  }
   refreshControls();
   invalidate();
 });

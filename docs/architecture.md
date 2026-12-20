@@ -107,7 +107,7 @@ across parent edges. Tests check adjacent patches, matching labels, and repeated
 generations; finite checks do not prove global extendability.
 
 The shared edge experiment uses each retained P1 label to create a
-complementary parabolic, triangular, or puzzle-piece profile before coverage
+complementary parabolic, triangular, mixed spike-and-arc, or puzzle-piece profile before coverage
 checks and tile filtering. One profile shape is selected for the whole pattern.
 It does not change the decomposition. The
 [CLI contract](cli_and_config.md#matching-edge-experiments) describes the

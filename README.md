@@ -43,7 +43,7 @@ uv run penroseparquetry --shape oval --width 406.4 --height 300 --units mm --til
 `ngen` controls tile density until the minimum tile edge is reached. If height
 is omitted, it defaults to width; specify both dimensions for a non-circular oval.
 
-Add `--edge-profile parabolic` (or `spike` or `puzzle`) to experiment with
+Add `--edge-profile parabolic` (or `spike`, `spikes-and-arcs`, or `puzzle`) to experiment with
 matching-edge profiles for any family. The default is `straight`; profiles can
 also be selected in the dashboard or saved in the config. See the
 [CLI contract](./docs/cli_and_config.md#matching-edge-experiments) for
@@ -68,6 +68,11 @@ edge and border widths. Hex colors can be entered with or without `#`; swatches
 show the web-safe colors actually used.
 The summary reports the effective edge and generation count. The edge profile
 selector applies one experimental profile to the whole pattern.
+For parabolic edges, adjust intensity with the slider or numeric field:
+100% is the original depth; 0% is straight and negative values reverse the
+curves. The range is -225–225%; some combinations are rejected if tiles intersect.
+The apex-position slider moves the deepest point along the edge; 50% is
+symmetric. Its range is 25–75%, and the default 30% retains the original skew.
 
 Choose **Combined**, **Tiles + bleed**, or **Borders** to switch views without
 regenerating. The combined view shows tiles trimmed to the inner field, with

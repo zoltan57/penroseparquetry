@@ -45,6 +45,49 @@ class LayoutCharacterizationTests(unittest.TestCase):
             )
         )
 
+    def test_positive_parabolic_intensities_cover_all_families(self):
+        for family in ("P1", "P2", "P3"):
+            for seed in ("sun", "star"):
+                previews = []
+                for intensity in (50, 150):
+                    with self.subTest(family=family, seed=seed, intensity=intensity):
+                        spec = LayoutSpec(
+                            shape_kind="rectangle", width=90, height=80, borders=[],
+                            min_tile_edge=25, ngen=3, tiling_family=family, seed_kind=seed,
+                            edge_profile="parabolic", parabolic_intensity=intensity,
+                        )
+                        result = build_layout(spec)
+                        coverage = unary_union([tile.poly for tile in result.tiles])
+                        self.assertLess(result.bleed_zone.difference(coverage).area, 1e-5)
+                        previews.append(render_tiles_bleed_svg(spec, result))
+                self.assertNotEqual(*previews)
+
+    def test_signed_parabolas_cover_all_families(self):
+        for family in ("P1", "P2", "P3"):
+            for seed in ("sun", "star"):
+                for intensity, apex in ((0, 25), (0, 75), (-1, 25), (1, 75), (-25, 50), (25, 50)):
+                    with self.subTest(family=family, seed=seed, intensity=intensity, apex=apex):
+                        spec = LayoutSpec(
+                            shape_kind="rectangle", width=90, height=80, borders=[],
+                            min_tile_edge=25, ngen=3, tiling_family=family, seed_kind=seed,
+                            edge_profile="parabolic", parabolic_intensity=intensity, parabolic_apex=apex,
+                        )
+                        result = build_layout(spec)
+                        polygons = [tile.poly for tile in result.tiles]
+                        coverage = unary_union(polygons)
+                        self.assertTrue(all(poly.is_valid for poly in polygons))
+                        self.assertLess(result.bleed_zone.difference(coverage).area, 1e-5)
+                        self.assertLess(sum(poly.area for poly in polygons) - coverage.area, 1e-5)
+
+    def test_extreme_parabolic_combination_is_rejected(self):
+        spec = LayoutSpec(
+            shape_kind="rectangle", width=90, height=80, borders=[],
+            min_tile_edge=25, ngen=3, tiling_family="P3", seed_kind="star",
+            edge_profile="parabolic", parabolic_intensity=225, parabolic_apex=50,
+        )
+        with self.assertRaisesRegex(ValueError, "adjust the apex or move intensity toward 0%"):
+            build_layout(spec)
+
     def test_p1_layout_covers_the_bleed_zone(self):
         result = self.layout("P1")
 

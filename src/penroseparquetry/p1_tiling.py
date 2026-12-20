@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from typing import Literal
 
 from shapely import set_precision
+from shapely.errors import GEOSException
 from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
-from .edge_profiles import ProfileKind, profiled_edge as _profiled_edge
+from .edge_profiles import PROFILE_KINDS, ProfileKind, profiled_edge as _profiled_edge
+from .edge_profiles import validate_parabolic_apex, validate_parabolic_intensity
 from .penrose_workflow import PenroseRequest, grow_patch, validated_coverage
 
 PentagonKind = Literal["pentagon_a", "pentagon_b", "pentagon_c"]
@@ -231,6 +233,8 @@ def generate_p1(
     *,
     profiled: bool = False,
     profile_kind: ProfileKind = "spike",
+    parabolic_intensity: float = 100.0,
+    parabolic_apex: float = 30.0,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P1 tiles covering a disk centered at the origin.
 
@@ -239,8 +243,10 @@ def generate_p1(
     rounded on a grid of 1e-9 times the tile edge.
     """
     PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg).validate()
-    if profile_kind not in ("parabolic", "spike", "puzzle"):
+    if profile_kind not in PROFILE_KINDS:
         raise ValueError(f"Unknown P1 edge profile: {profile_kind}")
+    validate_parabolic_intensity(parabolic_intensity)
+    validate_parabolic_apex(parabolic_apex)
 
     side = min_edge
     grid = side * 1e-9
@@ -265,20 +271,24 @@ def generate_p1(
                 for index, start in enumerate(tile.vertices)
                 for point in _profiled_edge(
                     start, tile.vertices[(index + 1) % len(tile.vertices)],
-                    tile.edge_labels[index], profile_kind,
+                    tile.edge_labels[index], profile_kind, parabolic_intensity, parabolic_apex,
                 )[:-1]
             )
 
-        polygons = [
-            set_precision(
-                Polygon([
-                    (point.real, point.imag)
-                    for point in (vertex * rotation for vertex in polygon_vertices(tile))
-                ]),
-                grid,
-            )
-            for tile in patch
-        ]
+        polygons = []
+        for tile in patch:
+            polygon = Polygon([
+                (point.real, point.imag)
+                for point in (vertex * rotation for vertex in polygon_vertices(tile))
+            ])
+            try:
+                polygons.append(set_precision(polygon, grid))
+            except GEOSException as exc:
+                if not profiled or profile_kind != "parabolic" or polygon.is_valid:
+                    raise
+                raise ValueError(
+                    "Parabolic edges intersect; adjust the apex or move intensity toward 0%"
+                ) from exc
         coverage = validated_coverage(polygons, side, "P1")
         return target.difference(coverage).area <= side * side * 1e-8, (polygons, coverage)
 

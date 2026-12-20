@@ -6,7 +6,7 @@ from typing import Literal
 from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
-from .edge_profiles import ProfileKind
+from .edge_profiles import ProfileKind, validate_parabolic_apex, validate_parabolic_intensity
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
 from .p3_tiling import generate_p3
@@ -71,6 +71,8 @@ class LayoutSpec:
     p1_profiled: bool = False
     p1_profile_kind: ProfileKind = "spike"
     edge_profile: ProfileKind | None = None
+    parabolic_intensity: float = 100.0
+    parabolic_apex: float = 30.0
 
 
 @dataclass
@@ -179,6 +181,8 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         rotation_deg=spec.rotation_deg,
         parabolic=spec.p3_parabolic,
         profile_kind=spec.edge_profile,
+        parabolic_intensity=spec.parabolic_intensity,
+        parabolic_apex=spec.parabolic_apex,
     )
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles,
@@ -193,6 +197,8 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
 
 
 def build_layout(spec: LayoutSpec) -> LayoutResult:
+    validate_parabolic_intensity(spec.parabolic_intensity)
+    validate_parabolic_apex(spec.parabolic_apex)
     if spec.edge_profile is not None and (spec.p1_profiled or spec.p3_parabolic):
         raise ValueError("Choose only one edge profile option")
     if spec.p3_parabolic and spec.tiling_family != "P3":
@@ -217,6 +223,8 @@ def build_layout(spec: LayoutSpec) -> LayoutResult:
             seed_kind=spec.seed_kind,
             rotation_deg=spec.rotation_deg,
             profile_kind=spec.edge_profile,
+            parabolic_intensity=spec.parabolic_intensity,
+            parabolic_apex=spec.parabolic_apex,
         )
         tiles, interior_count, overlap_count = _build_tile_pieces(
             raw_tiles, spec.tile_colors, field, bleed_zone
@@ -390,6 +398,8 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         rotation_deg=spec.rotation_deg,
         profiled=spec.p1_profiled or spec.edge_profile is not None,
         profile_kind=spec.edge_profile or spec.p1_profile_kind,
+        parabolic_intensity=spec.parabolic_intensity,
+        parabolic_apex=spec.parabolic_apex,
     )
 
     pieces, interior_count, overlap_count = _build_tile_pieces(

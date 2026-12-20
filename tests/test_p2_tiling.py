@@ -35,7 +35,7 @@ class P2TilingTests(unittest.TestCase):
             tiles = _seed(seed)
             for _ in range(3):
                 tiles = _inflate(tiles)
-            for style in ("parabolic", "spike", "puzzle"):
+            for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                 with self.subTest(seed=seed, style=style):
                     shared = {}
                     for tile in tiles:
@@ -60,7 +60,7 @@ class P2TilingTests(unittest.TestCase):
         from penroseparquetry.p2_tiling import generate_p2
 
         for seed in ("sun", "star"):
-            for style in ("parabolic", "spike", "puzzle"):
+            for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                 with self.subTest(seed=seed, style=style):
                     tiles, edge, _ = generate_p2(
                         25, 70, ngen=3, seed_kind=seed, rotation_deg=23,

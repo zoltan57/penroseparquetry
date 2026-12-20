@@ -10,7 +10,12 @@
 
 - `shape`: `circle` | `oval` | `rectangle`
 - `tiling-family`: `P3` | `P2` | `P1`
-- `edge_profile`: `straight` | `parabolic` | `spike` | `puzzle` (default `straight`)
+- `edge_profile`: `straight` | `parabolic` | `spike` | `spikes-and-arcs` | `puzzle`
+  (default `straight`)
+- `parabolic_intensity`: -225 to 225 percent (default 100), used by the shared
+  parabolic profile
+- `parabolic_apex`: 25–75 percent of the chord (default 30), used by the
+  shared parabolic profile
 - `units`: `mm` | `in`
 - `width` > 0
 - `height` > 0 (defaults to width when omitted)
@@ -48,7 +53,8 @@ Macros use requested settings after CLI overrides, not the generator's effective
 generation count or tile edge. Defaults are resolved, including height, bleed,
 and minimum edge. Supported names are layout options (`shape`, `width`, `height`,
 `units`, `bleed`, `ngen`, `min_tile_edge`, `seed`, `rotate`, `tiling_family`),
-`edge_profile`, `border_1` through `border_3`, color options in the family sections, and
+`edge_profile`, `parabolic_intensity`, `parabolic_apex`, `border_1` through
+`border_3`, color options in the family sections, and
 `out_dir`. Border macros use the selected bands in order and are blank for
 absent bands. Filename-invalid characters in macro values become underscores;
 for example, `5:#003300` becomes `5_#003300`. Literal path separators and
@@ -94,20 +100,50 @@ Run, for example:
 uv run penroseparquetry --tiling-family P2 --edge-profile parabolic --prefix trial
 ```
 
-The CLI, config `[layout] edge_profile`, and dashboard select one edge shape
-for the entire P1, P2, or P3 pattern: `straight`, `parabolic`, `spike`, or
-`puzzle` (a polygonal puzzle-piece approximation). `--edge-profile straight`
+The CLI, config `[layout] edge_profile`, and dashboard select one edge style
+for the entire P1, P2, or P3 pattern: `straight`, `parabolic`, `spike`,
+`spikes-and-arcs`, or `puzzle` (a polygonal puzzle-piece approximation).
+`--edge-profile straight`
 overrides a profiled config. Preview and SVG saving do not save config changes;
 use the separate dashboard action to do that.
+
+The `spike` style uses small, off-center triangular points. The
+`spikes-and-arcs` style uses rounded semicircular tabs for class `0` and
+triangular points for classes `1` and `2`; matching edges use complementary
+features. It is separate from the parabolic and spike-only styles.
+The parabolic profile is skewed toward one endpoint, rather than symmetric
+about the chord midpoint. Its skew direction depends on the edge class and is
+reversed for complementary labels.
 
 Each family's matching information determines the profile class and direction:
 P1 uses its signed edge labels, P2 uses vertex colors and edge lengths, and P3
 uses vertex roles and arrow directions. Classes `0`, `1`, and `2`
-have depths of 3.5%, 5.5%, and 7.5% of the straight edge length; positive
-P1 labels protrude and negative labels indent. Matching edges have the same
+have depths of 3.5%, 5.5%, and 7.5% of the straight edge length; at positive
+parabolic intensity, positive P1 labels protrude and negative labels indent.
+Matching edges have the same
 shared boundary. Profiles scale with each edge's chord, including P2's unequal
 side lengths. The reported edge is the original straight chord, not the longer
-profiled edge.
+profiled edge. For parabolic edges, `--parabolic-intensity 125`, config
+`[layout] parabolic_intensity = 125`, or the dashboard slider changes depth to
+125% of the original. The supported range is -225 to 225%, with 0% at the
+slider midpoint producing straight edges. Negative values reverse the curves;
+matching boundaries remain complementary. Existing positive values retain
+their previous appearance. The slider changes only parabolic edges; its value is
+retained when another style is selected. Different intensities using the same
+prefix overwrite the same filenames. The legacy `--p3-parabolic` prototype is
+unchanged and does not use this setting.
+
+Set `--parabolic-apex 50`, config `[layout] parabolic_apex = 50`, or the
+dashboard apex slider to center the deepest point. Values from 25 to 75 move
+it along the chord; 30 preserves the previously configured shape. The value
+is mirrored for class `1` and complementary labels so adjacent edges match.
+The apex and intensity can be adjusted independently, but some combinations
+produce intersecting or overlapping tiles; if rejected, adjust the apex or
+move intensity toward zero. The usable extremes depend on the tiling, and
+neither slider endpoint is guaranteed valid with an arbitrary setting of the
+other. Like intensity, apex position is retained when selecting another
+style and does not change the output filename. The legacy `--p3-parabolic`
+prototype does not use the apex setting.
 
 Profiled outputs add `_profiled_<style>` after the requested prefix, for
 example `trial_profiled_parabolic_tiles_bleed.svg`. Ordinary straight-edged
@@ -116,8 +152,10 @@ tiles, and the borders SVG is unchanged.
 
 All profiles use straight SVG segments. The parabolic profile uses 32
 segments; before rounding, its maximum deviation from the ideal parabola is
-less than 0.000074 times the edge chord. The spike and puzzle profiles are
-defined directly by straight segments. Geometry is rounded to the family
+less than 0.00030 times the edge chord throughout the supported ranges. The
+semicircular arcs use 16 segments and deviate by less than 0.00017 times the
+edge chord. The spike and puzzle profiles are defined directly by straight
+segments. Geometry is rounded to the family
 precision grid and SVG coordinates to five decimal places in the selected
 units. Finite tests check matching boundaries, coverage, and overlap,
 but do not prove global extendability or that mismatched physical pieces

@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Literal
 
+from ..edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
 from ..layout import LayoutSpec, resolve_min_tile_edge, snap_websafe, validate_bleed_margin
 
 
@@ -20,8 +21,10 @@ class DashboardState:
             raise ValueError("Unsupported shape")
         if spec.tiling_family not in ("P1", "P2", "P3"):
             raise ValueError("Unsupported tiling family")
-        if spec.edge_profile not in (None, "parabolic", "spike", "puzzle"):
+        if spec.edge_profile is not None and spec.edge_profile not in PROFILE_KINDS:
             raise ValueError("Unsupported edge profile")
+        validate_parabolic_intensity(spec.parabolic_intensity)
+        validate_parabolic_apex(spec.parabolic_apex)
         if spec.seed_kind not in ("star", "sun"):
             raise ValueError("Seed must be star or sun")
         if not math.isfinite(spec.width) or spec.width <= 0:

@@ -13,6 +13,36 @@ SVG = "{http://www.w3.org/2000/svg}"
 
 
 class CliCharacterizationTests(unittest.TestCase):
+    def test_parabolic_intensity_config_and_cli_override(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            (directory / "parquetry.cfg").write_text(
+                "[layout]\nedge_profile = parabolic\nparabolic_intensity = 50\n",
+                encoding="utf-8",
+            )
+            args = [
+                executable, "--shape", "rectangle", "--width", "90", "--height", "80",
+                "--no-borders", "--min-edge", "25", "--ngen", "3", "--out-dir", str(directory),
+            ]
+            for prefix, options in (("shallow", []), ("deep", ["--parabolic-intensity", "-100"])):
+                result = subprocess.run(
+                    [*args, "--prefix", prefix, *options], cwd=directory,
+                    capture_output=True, text=True, timeout=60,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+            shallow = (directory / "shallow_profiled_parabolic_tiles_bleed.svg").read_text()
+            deep = (directory / "deep_profiled_parabolic_tiles_bleed.svg").read_text()
+            self.assertNotEqual(shallow, deep)
+            result = subprocess.run(
+                [*args, "--parabolic-intensity", "226"], cwd=directory,
+                capture_output=True, text=True, timeout=60,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("between -225 and 225", result.stderr)
+
     def test_configured_profile_can_be_overridden_by_straight_or_legacy_option(self):
         executable = str(Path(sysconfig.get_path("scripts")) / (
             "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
@@ -50,7 +80,7 @@ class CliCharacterizationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
             for family in ("P1", "P2", "P3"):
-                for style in ("parabolic", "spike", "puzzle"):
+                for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                     with self.subTest(family=family, style=style):
                         result = subprocess.run(
                             [

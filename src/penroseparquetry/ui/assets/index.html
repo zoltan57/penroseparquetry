@@ -18,8 +18,13 @@
           <div class="grid two">
             <label>Shape<select name="shape"><option value="rectangle">Rectangle</option><option value="oval">Oval</option><option value="circle">Circle</option></select></label>
             <label>Tiling family<select name="tiling_family"><option>P1</option><option>P2</option><option>P3</option></select></label>
-            <label>Edge profile<select name="edge_profile"><option value="straight">Straight</option><option value="parabolic">Parabolic</option><option value="spike">Spike</option><option value="puzzle">Puzzle connector</option></select></label>
+            <label>Edge profile<select name="edge_profile"><option value="straight">Straight</option><option value="parabolic">Parabolic</option><option value="spike">Spike</option><option value="spikes-and-arcs">Spikes and arcs</option><option value="puzzle">Puzzle connector</option></select></label>
+            <label>Parabolic intensity (%)<input name="parabolic_intensity" type="number" min="-225" max="225" step="any"></label>
           </div>
+          <label>Parabolic intensity slider<input id="parabolic-slider" type="range" min="-225" max="225" step="1"></label>
+          <p class="hint">0% is straight; negative values reverse the curves.</p>
+          <label>Parabolic apex position (%)<input name="parabolic_apex" type="number" min="25" max="75" step="any"></label>
+          <label>Parabolic apex position slider<input id="parabolic-apex-slider" type="range" min="25" max="75" step="1"></label>
           <fieldset><legend>Units</legend><label class="inline"><input type="radio" name="units" value="mm"> mm</label><label class="inline"><input type="radio" name="units" value="in"> in</label></fieldset>
           <div class="grid two">
             <label><span id="width-label">Width</span><input name="width" type="number" step="any" min="0"></label>

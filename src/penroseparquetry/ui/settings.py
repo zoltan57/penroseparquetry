@@ -45,6 +45,8 @@ def settings_from_spec(spec: LayoutSpec, values: dict[str, Any]) -> dict[str, An
         "min_tile_edge": spec.min_tile_edge, "seed": spec.seed_kind,
         "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
         "edge_profile": spec.edge_profile or "straight",
+        "parabolic_intensity": spec.parabolic_intensity,
+        "parabolic_apex": spec.parabolic_apex,
         "borders": [
             {"thickness": b.thickness, "color": _normalize_color(b.color)} for b in spec.borders
         ],
@@ -63,7 +65,7 @@ def parse_settings(data: object) -> tuple[dict[str, Any], LayoutSpec]:
             if not isinstance(value, str):
                 raise ValueError(f"{key} must be text")
             values[key] = _normalize_color(value) if key in COLOR_KEYS else value
-        for key in ("width", "height", "bleed", "rotate"):
+        for key in ("width", "height", "bleed", "rotate", "parabolic_intensity", "parabolic_apex"):
             if isinstance(data[key], bool):
                 raise ValueError(f"{key} must be a number")
             values[key] = float(data[key])
@@ -122,6 +124,8 @@ def save_config(path: Path, values: dict[str, Any], spec: LayoutSpec) -> None:
             "min_tile_edge": "" if spec.min_tile_edge is None else spec.min_tile_edge,
             "seed": spec.seed_kind, "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
             "edge_profile": spec.edge_profile or "straight",
+            "parabolic_intensity": spec.parabolic_intensity,
+            "parabolic_apex": spec.parabolic_apex,
         },
         "borders": {
             f"border_{i + 1}": (

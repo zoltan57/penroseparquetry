@@ -241,15 +241,63 @@ class PentagonDecompositionTests(unittest.TestCase):
             next_point[0] < point[0]
             for point, next_point in zip(styles["puzzle"].coords, list(styles["puzzle"].coords)[1:])
         ))
+        peak = max(styles["parabolic"].coords, key=lambda point: abs(point[1]))
+        self.assertLess(peak[0], 0.4)
+        class_one = _profiled_edge(0j, 1 + 0j, "+1", "parabolic")
+        self.assertGreater(max(class_one, key=lambda point: abs(point.imag)).real, 0.6)
         for index in range(32):
-            position = (index + 0.5) / 32
-            point = Point(position, -0.075 * 4 * position * (1 - position))
-            self.assertLess(point.distance(styles["parabolic"]), 0.000074)
+            t = (index + 0.5) / 32
+            point = Point(0.2 * (1 - t) * t + t * t, -0.075 * 4 * t * (1 - t))
+            self.assertLess(point.distance(styles["parabolic"]), 0.00023)
+
+    def test_spikes_and_arcs_match_and_parabolic_intensity_changes_depth(self):
+        from penroseparquetry.edge_profiles import profiled_edge
+
+        spike = profiled_edge(0j, 1 + 0j, "+1", "spike")
+        self.assertLess(next(point.real for point in spike if point.imag != 0), 0.5)
+        self.assertGreater(sum(point.imag == 0 for point in spike), 2)
+        for label in ("0", "1", "2"):
+            forward = profiled_edge(0j, 1 + 0j, f"+{label}", "spikes-and-arcs")
+            reverse = profiled_edge(1 + 0j, 0j, f"-{label}", "spikes-and-arcs")
+            self.assertLess(
+                LineString([(p.real, p.imag) for p in forward]).hausdorff_distance(
+                    LineString([(p.real, p.imag) for p in reverse])
+                ), 1e-10,
+            )
+        self.assertGreater(len(profiled_edge(0j, 1 + 0j, "+0", "spikes-and-arcs")), len(spike))
+        for intensity in (50, 100, 150):
+            curve = profiled_edge(0j, 1 + 0j, "+1", "parabolic", intensity)
+            self.assertAlmostEqual(max(abs(p.imag) for p in curve), 0.055 * intensity / 100)
+
+    def test_signed_parabolic_intensity_preserves_complementary_boundaries(self):
+        from penroseparquetry.edge_profiles import (
+            profiled_edge, validate_parabolic_apex, validate_parabolic_intensity,
+        )
+
+        for edge_class in ("0", "1", "2"):
+            for apex in (25, 50, 75):
+                with self.subTest(edge_class=edge_class, apex=apex):
+                    positive = profiled_edge(0j, 1 + 0j, f"+{edge_class}", "parabolic", 100, apex)
+                    negative = profiled_edge(0j, 1 + 0j, f"+{edge_class}", "parabolic", -100, apex)
+                    reverse = profiled_edge(1 + 0j, 0j, f"-{edge_class}", "parabolic", -100, apex)
+                    self.assertEqual(profiled_edge(0j, 1 + 0j, f"+{edge_class}", "parabolic", 0, apex), (0j, 1 + 0j))
+                    for first, second in zip(positive, negative):
+                        self.assertAlmostEqual(first.real, second.real)
+                        self.assertAlmostEqual(first.imag, -second.imag)
+                    for first, second in zip(negative, reversed(reverse)):
+                        self.assertAlmostEqual(first.real, second.real)
+                        self.assertAlmostEqual(first.imag, second.imag)
+        for intensity in (-226, 226, float("nan")):
+            with self.subTest(intensity=intensity), self.assertRaises(ValueError):
+                validate_parabolic_intensity(intensity)
+        for apex in (24, 76, float("nan")):
+            with self.subTest(apex=apex), self.assertRaises(ValueError):
+                validate_parabolic_apex(apex)
 
     def test_selectable_profiles_cover_target_without_overlaps(self):
         from penroseparquetry.p1_tiling import generate_p1
 
-        for style in ("parabolic", "spike", "puzzle"):
+        for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
             for seed in ("sun", "star"):
                 with self.subTest(style=style, seed=seed):
                     tiles, edge, _ = generate_p1(
