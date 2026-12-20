@@ -36,7 +36,12 @@
           </div>
           <fieldset><legend>Seed</legend><label class="inline"><input type="radio" name="seed" value="star"> Star</label><label class="inline"><input type="radio" name="seed" value="sun"> Sun</label></fieldset>
         </section>
-        <section><h2>Tile colors</h2><p class="hint">The swatch shows the nearest web-safe color.</p><div id="colors"></div></section>
+        <section>
+          <h2>Tile colors</h2>
+          <p class="hint">The swatch shows the nearest web-safe color.</p>
+          <label id="p3-sun-highlight-row" class="inline"><input type="checkbox" name="p3_sun_highlight"> Split P3 sun motifs into two accent colors</label>
+          <div id="colors"></div>
+        </section>
         <section><h2>Borders</h2><p class="hint">Outer to inner; enable up to three bands.</p><div id="borders"></div></section>
         <div class="button-row"><button type="submit" class="primary">Generate</button><button type="button" id="reset-loaded">Reset to loaded settings</button><button type="button" id="reset-defaults">Restore defaults</button></div>
       </form>

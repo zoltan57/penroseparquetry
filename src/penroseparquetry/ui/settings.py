@@ -13,6 +13,7 @@ from .dashboard import DashboardState
 
 COLOR_KEYS = {
     "thick_color": "p3_thick", "thin_color": "p3_thin",
+    "sun_white_color": "p3_thick_sun_white", "sun_black_color": "p3_thick_sun_black",
     "kite_color": "p2_kite", "dart_color": "p2_dart",
     "pentagon_a_color": "pentagon_a", "pentagon_b_color": "pentagon_b",
     "pentagon_c_color": "pentagon_c", "star_color": "star",
@@ -44,6 +45,7 @@ def settings_from_spec(spec: LayoutSpec, values: dict[str, Any]) -> dict[str, An
         "units": spec.units, "bleed": spec.bleed_margin, "ngen": spec.ngen,
         "min_tile_edge": spec.min_tile_edge, "seed": spec.seed_kind,
         "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
+        "p3_sun_highlight": spec.p3_sun_highlight,
         "edge_profile": spec.edge_profile or "straight",
         "parabolic_intensity": spec.parabolic_intensity,
         "parabolic_apex": spec.parabolic_apex,
@@ -65,6 +67,10 @@ def parse_settings(data: object) -> tuple[dict[str, Any], LayoutSpec]:
             if not isinstance(value, str):
                 raise ValueError(f"{key} must be text")
             values[key] = _normalize_color(value) if key in COLOR_KEYS else value
+        sun_highlight = data["p3_sun_highlight"]
+        if not isinstance(sun_highlight, bool):
+            raise ValueError("p3_sun_highlight must be true or false")
+        values["p3_sun_highlight"] = sun_highlight
         for key in ("width", "height", "bleed", "rotate", "parabolic_intensity", "parabolic_apex"):
             if isinstance(data[key], bool):
                 raise ValueError(f"{key} must be a number")
@@ -132,7 +138,9 @@ def save_config(path: Path, values: dict[str, Any], spec: LayoutSpec) -> None:
                 f"{spec.borders[i].thickness}:{spec.borders[i].color}" if i < len(spec.borders) else ""
             ) for i in range(3)
         },
-        "p3": {key: values[key] for key in ("thick_color", "thin_color")},
+        "p3": {key: values[key] for key in ("thick_color", "thin_color", "sun_white_color", "sun_black_color")} | {
+            "sun_highlight": values["p3_sun_highlight"]
+        },
         "p2": {key: values[key] for key in ("kite_color", "dart_color")},
         "p1": {key: values[key] for key in (
             "pentagon_a_color", "pentagon_b_color", "pentagon_c_color",

@@ -10,6 +10,8 @@
 
 - `shape`: `circle` | `oval` | `rectangle`
 - `tiling-family`: `P3` | `P2` | `P1`
+- `p3_sun_highlight`: `true` | `false` (optional deterministic split of P3
+  thick-rhomb suns into two selectable color classes)
 - `edge_profile`: `straight` | `parabolic` | `spike` | `spikes-and-arcs` | `puzzle`
   (default `straight`)
 - `parabolic_intensity`: -225 to 225 percent (default 100), used by the shared
@@ -183,6 +185,12 @@ thin rhombs. Both `sun` and `star` start with five thick rhombs around the
 center, but use different vertex markings, producing different patterns after
 decomposition. P3 uses the same conservative bleed-zone disk,
 precision grid, coverage and overlap tolerances, and 20,000-tile limit as P2.
+For shared edge profiles, adjacent P3 tiles reuse the same boundary coordinates
+to prevent rounding gaps from affecting the coverage check.
+Set `sun_highlight = true` in `[p3]` (or pass `--p3-sun-highlight`) to
+split thick-rhomb suns into two deterministic classes based on P3 marked
+vertices. Configure their colors with `[p3] sun_white_color` and
+`sun_black_color` (or `--sun-white-color` and `--sun-black-color`).
 
 ### P3 parabolic-edge experiment
 

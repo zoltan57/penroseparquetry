@@ -21,6 +21,8 @@ class DashboardState:
             raise ValueError("Unsupported shape")
         if spec.tiling_family not in ("P1", "P2", "P3"):
             raise ValueError("Unsupported tiling family")
+        if not isinstance(spec.p3_sun_highlight, bool):
+            raise ValueError("P3 sun highlight must be true or false")
         if spec.edge_profile is not None and spec.edge_profile not in PROFILE_KINDS:
             raise ValueError("Unsupported edge profile")
         validate_parabolic_intensity(spec.parabolic_intensity)

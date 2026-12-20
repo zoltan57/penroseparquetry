@@ -10,6 +10,7 @@ const saveStatus = document.querySelector("#save-status");
 const saveSvg = document.querySelector("#save-svg");
 const colorDefinitions = [
   ["P3", "thick_color", "Thick rhomb"], ["P3", "thin_color", "Thin rhomb"],
+  ["P3", "sun_white_color", "Sun class A"], ["P3", "sun_black_color", "Sun class B"],
   ["P2", "kite_color", "Kite"], ["P2", "dart_color", "Dart"],
   ["P1", "pentagon_a_color", "Pentagon A"], ["P1", "pentagon_b_color", "Pentagon B"],
   ["P1", "pentagon_c_color", "Pentagon C"], ["P1", "star_color", "Star"],
@@ -72,7 +73,9 @@ function colorRow(name, label, family) {
 }
 
 for (const [family, key, label] of colorDefinitions) {
-  document.querySelector("#colors").append(colorRow(key, label, family));
+  const row = colorRow(key, label, family);
+  if (key === "sun_white_color" || key === "sun_black_color") row.dataset.sunHighlight = "1";
+  document.querySelector("#colors").append(row);
 }
 for (let index = 0; index < 3; index++) {
   const row = document.createElement("div");
@@ -98,6 +101,7 @@ for (let index = 0; index < 3; index++) {
 
 function refreshControls() {
   const circle = form.elements.shape.value === "circle";
+  const p3 = form.elements.tiling_family.value === "P3";
   form.elements.height.disabled = circle;
   const parabolic = form.elements.edge_profile.value === "parabolic";
   form.elements.parabolic_intensity.disabled = !parabolic;
@@ -105,8 +109,14 @@ function refreshControls() {
   form.elements.parabolic_apex.disabled = !parabolic;
   document.querySelector("#parabolic-apex-slider").disabled = !parabolic;
   document.querySelector("#width-label").textContent = circle ? "Diameter" : "Width";
+  const p3SunRow = document.querySelector("#p3-sun-highlight-row");
+  p3SunRow.hidden = !p3;
+  const p3SunEnabled = p3 && form.elements.p3_sun_highlight.checked;
   for (const row of document.querySelectorAll("[data-family]")) {
-    row.hidden = row.dataset.family !== form.elements.tiling_family.value;
+    row.hidden = (
+      row.dataset.family !== form.elements.tiling_family.value
+      || (row.dataset.sunHighlight === "1" && !p3SunEnabled)
+    );
   }
   for (let i = 0; i < 3; i++) {
     const row = document.querySelectorAll(".border-row")[i];
@@ -121,6 +131,7 @@ function setSettings(data) {
     ...colorDefinitions.map(row => row[1])]) {
     form.elements[name].value = data[name] ?? "";
   }
+  form.elements.p3_sun_highlight.checked = Boolean(data.p3_sun_highlight);
   currentUnits = data.units;
   document.querySelector("#parabolic-slider").value = data.parabolic_intensity;
   document.querySelector("#parabolic-apex-slider").value = data.parabolic_apex;
@@ -156,6 +167,7 @@ function collect() {
     units: currentUnits, bleed: number("bleed"), min_tile_edge: number("min_tile_edge", true),
     ngen: number("ngen"), seed: form.elements.seed.value, rotate: number("rotate"),
     tiling_family: form.elements.tiling_family.value, edge_profile: form.elements.edge_profile.value,
+    p3_sun_highlight: form.elements.p3_sun_highlight.checked,
     parabolic_intensity: number("parabolic_intensity"), parabolic_apex: number("parabolic_apex"), borders: [],
     out_dir: document.querySelector("#out-dir").value,
     prefix: document.querySelector("#prefix").value,

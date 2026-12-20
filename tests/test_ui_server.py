@@ -184,6 +184,28 @@ class DashboardServerTests(unittest.TestCase):
         self.assertEqual(saved["thin_color"], "#808080")
         self.assertEqual(saved["borders"][0].color, "#8B4513")
 
+    def test_p3_sun_highlight_round_trip(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        settings["tiling_family"] = "P3"
+        settings["seed"] = "star"
+        settings["width"] = 160
+        settings["height"] = 140
+        settings["ngen"] = 4
+        settings["borders"] = []
+        settings["p3_sun_highlight"] = True
+        settings["sun_white_color"] = "#FFCC00"
+        settings["sun_black_color"] = "#CC3333"
+        status, preview = self.post("/api/preview", settings)
+        self.assertEqual(status, 200, preview)
+        self.assertIn('fill="#FFCC00"', preview["svg"])
+        self.assertIn('fill="#CC3333"', preview["svg"])
+        status, response = self.post("/api/save-config", settings)
+        self.assertEqual(status, 200, response)
+        saved = load_cfg(self.config)
+        self.assertTrue(saved["p3_sun_highlight"])
+        self.assertEqual(saved["sun_white_color"], "#FFCC00")
+        self.assertEqual(saved["sun_black_color"], "#CC3333")
+
     def test_rejects_bad_input_paths_and_cross_origin_requests(self):
         settings = self.post("/api/bootstrap", {})[1]["loaded"]
         self.assertEqual(self.post("/api/preview", settings, origin="http://evil.example")[0], 403)

@@ -234,6 +234,30 @@ class CliCharacterizationTests(unittest.TestCase):
                         self.assertTrue(vy <= y <= vy + height)
             self.assertTrue((directory / "example_parabolic_combined_preview.svg").exists())
 
+    def test_p3_sun_highlight_exports_with_accent_colors(self):
+        executable = str(Path(sysconfig.get_path("scripts")) / (
+            "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
+        ))
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            directory = Path(temporary_directory)
+            result = subprocess.run(
+                [
+                    executable,
+                    "--tiling-family", "P3",
+                    "--shape", "rectangle", "--width", "160", "--height", "140",
+                    "--no-borders", "--min-edge", "25", "--ngen", "4", "--seed", "star",
+                    "--out-dir", str(directory), "--prefix", "example",
+                    "--p3-sun-highlight",
+                    "--sun-white-color", "#FFCC00",
+                    "--sun-black-color", "#CC3333",
+                ],
+                cwd=directory, capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            combined = (directory / "example_combined_preview.svg").read_text(encoding="utf-8")
+            self.assertIn('fill="#FFCC00"', combined)
+            self.assertIn('fill="#CC3333"', combined)
+
     def test_cli_override_writes_three_parseable_svgs(self):
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)

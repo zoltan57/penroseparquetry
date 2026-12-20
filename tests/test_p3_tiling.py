@@ -56,6 +56,20 @@ class P3TilingTests(unittest.TestCase):
                     self.assertLess(Point(0, 0).buffer(70).difference(coverage).area, edge**2 * 1e-8)
                     self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
 
+    def test_parabolic_rounding_does_not_exhaust_tile_limit(self):
+        from penroseparquetry.p3_tiling import generate_p3
+
+        tiles, edge, generations = generate_p3(
+            25.4, 277.0, ngen=8, seed_kind="star", profile_kind="parabolic",
+            parabolic_intensity=30, parabolic_apex=50, sun_coloring=True,
+        )
+        polygons = [polygon for _, polygon in tiles]
+        coverage = unary_union(polygons)
+        self.assertEqual(generations, 5)
+        self.assertEqual(edge, 25.4)
+        self.assertLess(Point(0, 0).buffer(277).difference(coverage).area, edge**2 * 1e-8)
+        self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
+
     def test_seed_motifs_are_complete_rhombs(self):
         from penroseparquetry.p3_tiling import generate_p3
 
@@ -64,6 +78,19 @@ class P3TilingTests(unittest.TestCase):
                 tiles, edge, generations = generate_p3(25, 1, ngen=0, seed_kind=seed)
                 self.assertEqual((edge, generations), (25, 0))
                 self.assertEqual([tile_kind for tile_kind, _ in tiles], ["p3_thick"] * 5)
+
+    def test_optional_sun_coloring_splits_thick_rhombs(self):
+        from penroseparquetry.p3_tiling import generate_p3
+
+        plain, _, _ = generate_p3(25, 100, ngen=4, seed_kind="star")
+        highlighted, _, _ = generate_p3(25, 100, ngen=4, seed_kind="star", sun_coloring=True)
+        self.assertEqual(len(plain), len(highlighted))
+        plain_kinds = {kind for kind, _ in plain}
+        highlighted_kinds = {kind for kind, _ in highlighted}
+        self.assertEqual(plain_kinds, {"p3_thick", "p3_thin"})
+        self.assertIn("p3_thick_sun_white", highlighted_kinds)
+        self.assertIn("p3_thick_sun_black", highlighted_kinds)
+        self.assertIn("p3_thick", highlighted_kinds)
 
     def test_subdivision_preserves_vertex_and_arrow_matching(self):
         from penroseparquetry.p3_tiling import _inflate, _seed

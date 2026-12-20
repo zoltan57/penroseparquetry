@@ -174,6 +174,38 @@ class LayoutCharacterizationTests(unittest.TestCase):
         coverage = unary_union([tile.poly for tile in result.tiles])
         self.assertLess(result.bleed_zone.difference(coverage).area, 1e-5)
 
+    def test_p3_sun_highlight_uses_optional_color_keys(self):
+        result = build_layout(
+            LayoutSpec(
+                shape_kind="rectangle",
+                width=160,
+                height=140,
+                units="mm",
+                borders=[],
+                bleed_margin=10,
+                min_tile_edge=25,
+                ngen=4,
+                tiling_family="P3",
+                seed_kind="star",
+                p3_sun_highlight=True,
+                tile_colors={
+                    "p3_thick": "#003366",
+                    "p3_thin": "#FFFF00",
+                    "p3_thick_sun_white": "#FFCC00",
+                    "p3_thick_sun_black": "#CC3333",
+                },
+            )
+        )
+        counts = {tile.tile_type: 0 for tile in result.tiles}
+        colors: dict[str, str] = {}
+        for tile in result.tiles:
+            counts[tile.tile_type] = counts.get(tile.tile_type, 0) + 1
+            colors[tile.tile_type] = tile.color
+        self.assertGreater(counts.get("p3_thick_sun_white", 0), 0)
+        self.assertGreater(counts.get("p3_thick_sun_black", 0), 0)
+        self.assertEqual(colors["p3_thick_sun_white"], "#FFCC00")
+        self.assertEqual(colors["p3_thick_sun_black"], "#CC3333")
+
     def test_p1_generator_supports_rotation(self):
         from penroseparquetry.p1_tiling import generate_p1
 

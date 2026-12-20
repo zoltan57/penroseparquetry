@@ -22,6 +22,7 @@ _MAX_TILES = 20_000
 _GRID = 1e-9
 _PARABOLIC_SEGMENTS = 32
 TileKind = Literal["p3_thick", "p3_thin"]
+_POINT_KEY_PRECISION = 7
 
 
 @dataclass(frozen=True)
@@ -76,6 +77,25 @@ def _decompose_half(tile: _Rhomb, apex: complex) -> tuple[_Rhomb, ...]:
 def _tile_key(tile: _Rhomb) -> tuple[TileKind, tuple[tuple[float, float], ...]]:
     vertices = tuple(sorted((round(point.real, 7), round(point.imag, 7)) for point in tile.vertices()))
     return tile.kind, vertices
+
+
+def _point_key(point: complex) -> tuple[float, float]:
+    return round(point.real, _POINT_KEY_PRECISION), round(point.imag, _POINT_KEY_PRECISION)
+
+
+def _sun_centers(tiles: list[_Rhomb]) -> tuple[set[tuple[float, float]], set[tuple[float, float]]]:
+    white_incidence: dict[tuple[float, float], int] = {}
+    black_incidence: dict[tuple[float, float], int] = {}
+    for tile in tiles:
+        if tile.kind != "p3_thick":
+            continue
+        white_key = _point_key(tile.white)
+        black_key = _point_key(tile.black)
+        white_incidence[white_key] = white_incidence.get(white_key, 0) + 1
+        black_incidence[black_key] = black_incidence.get(black_key, 0) + 1
+    white = {key for key, count in white_incidence.items() if count == 5}
+    black = {key for key, count in black_incidence.items() if count == 5}
+    return white, black
 
 
 def _inflate(tiles: list[_Rhomb]) -> list[_Rhomb]:
@@ -167,13 +187,33 @@ def _profiled_polygons(
     parabolic_apex: float,
 ) -> list[Polygon]:
     polygons = []
+    vertices: dict[tuple[float, float], complex] = {}
+    edges: dict[
+        tuple[tuple[float, float], tuple[float, float]], tuple[complex, ...]
+    ] = {}
+    # Reuse shared profiles so independent rounding cannot open microscopic gaps.
     for tile in tiles:
-        points = [
-            point for curve in _profiled_edges(
-                tile, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex
-            )
-            for point in curve[:-1]
-        ]
+        corners = tile.vertices()
+        curves = _profiled_edges(
+            tile, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex
+        )
+        points = []
+        for index, curve in enumerate(curves):
+            start_key = _point_key(corners[index])
+            end_key = _point_key(corners[(index + 1) % 4])
+            start = vertices.setdefault(start_key, corners[index] * rotation * edge)
+            end = vertices.setdefault(end_key, corners[(index + 1) % 4] * rotation * edge)
+            key = (start_key, end_key) if start_key < end_key else (end_key, start_key)
+            candidate = (start, *curve[1:-1], end)
+            candidate = candidate if start_key == key[0] else candidate[::-1]
+            if key not in edges:
+                edges[key] = candidate
+            elif len(candidate) != len(edges[key]) or any(
+                abs(a - b) > edge * 1e-7 for a, b in zip(candidate, edges[key])
+            ):
+                raise ValueError("P3 decomposition produced conflicting edge profiles")
+            shared_curve = edges[key] if start_key == key[0] else edges[key][::-1]
+            points.extend(shared_curve[:-1])
         polygon = Polygon([(p.real, p.imag) for p in points])
         try:
             polygons.append(set_precision(polygon, edge * _GRID))
@@ -197,6 +237,7 @@ def generate_p3(
     profile_kind: ProfileKind | None = None,
     parabolic_intensity: float = 100.0,
     parabolic_apex: float = 30.0,
+    sun_coloring: bool = False,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P3 tiles covering a disk centered at the origin."""
     if profile_kind is not None and profile_kind not in PROFILE_KINDS:
@@ -210,9 +251,44 @@ def generate_p3(
         if profile_kind is not None:
             return _profiled_polygons(tiles, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex)
         return _parabolic_polygons(tiles, edge, rotation) if parabolic else _polygons(tiles, edge, rotation)
+    request = PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg)
+    if not sun_coloring:
+        return generate_half_tile_patch(
+            request,
+            "P3",
+            _seed,
+            _inflate,
+            polygons_for,
+            lambda tile: tile.kind,
+        )
 
-    return generate_half_tile_patch(
-        PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg),
-        "P3", _seed, _inflate, polygons_for,
+    generated, edge, generations = generate_half_tile_patch(
+        request,
+        "P3",
+        _seed,
+        _inflate,
+        polygons_for,
         lambda tile: tile.kind,
     )
+    tiles = _seed(seed_kind)
+    for _ in range(generations):
+        tiles = _inflate(tiles)
+    if len(tiles) != len(generated):
+        raise ValueError("P3 sun-color classification did not match generated tile count")
+    white_suns, black_suns = _sun_centers(tiles)
+    labeled: list[tuple[str, Polygon]] = []
+    for tile, (_, polygon) in zip(tiles, generated):
+        if tile.kind != "p3_thick":
+            labeled.append((tile.kind, polygon))
+            continue
+        on_white = _point_key(tile.white) in white_suns
+        on_black = _point_key(tile.black) in black_suns
+        if on_white and on_black:
+            raise ValueError("P3 sun-color classification is ambiguous for a thick rhomb")
+        if on_white:
+            labeled.append(("p3_thick_sun_white", polygon))
+        elif on_black:
+            labeled.append(("p3_thick_sun_black", polygon))
+        else:
+            labeled.append(("p3_thick", polygon))
+    return labeled, edge, generations

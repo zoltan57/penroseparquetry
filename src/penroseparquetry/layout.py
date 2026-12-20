@@ -55,6 +55,8 @@ class LayoutSpec:
             # P3 rhombs
             "p3_thick": "#003366",
             "p3_thin": "#FFFF00",
+            "p3_thick_sun_white": "#FFCC00",
+            "p3_thick_sun_black": "#CC3333",
             # P2 kites & darts
             "p2_kite": "#003366",
             "p2_dart": "#FFCC00",
@@ -68,6 +70,7 @@ class LayoutSpec:
         }
     )
     p3_parabolic: bool = False
+    p3_sun_highlight: bool = False
     p1_profiled: bool = False
     p1_profile_kind: ProfileKind = "spike"
     edge_profile: ProfileKind | None = None
@@ -183,12 +186,19 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         profile_kind=spec.edge_profile,
         parabolic_intensity=spec.parabolic_intensity,
         parabolic_apex=spec.parabolic_apex,
+        sun_coloring=spec.p3_sun_highlight,
     )
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles,
         {
             "p3_thick": spec.tile_colors.get("p3_thick", "#003366"),
             "p3_thin": spec.tile_colors.get("p3_thin", "#FFFF00"),
+            "p3_thick_sun_white": spec.tile_colors.get(
+                "p3_thick_sun_white", spec.tile_colors.get("p3_thick", "#003366")
+            ),
+            "p3_thick_sun_black": spec.tile_colors.get(
+                "p3_thick_sun_black", spec.tile_colors.get("p3_thick", "#003366")
+            ),
         },
         field,
         bleed_zone,

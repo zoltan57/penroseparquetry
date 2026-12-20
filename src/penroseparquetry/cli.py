@@ -145,10 +145,16 @@ def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
 
     if cp.has_section("p3"):
         sec = cp["p3"]
+        if "sun_highlight" in sec and sec["sun_highlight"].strip():
+            settings["p3_sun_highlight"] = sec.getboolean("sun_highlight")
         if "thick_color" in sec and sec["thick_color"].strip():
             settings["thick_color"] = sec["thick_color"].strip()
         if "thin_color" in sec and sec["thin_color"].strip():
             settings["thin_color"] = sec["thin_color"].strip()
+        if "sun_white_color" in sec and sec["sun_white_color"].strip():
+            settings["sun_white_color"] = sec["sun_white_color"].strip()
+        if "sun_black_color" in sec and sec["sun_black_color"].strip():
+            settings["sun_black_color"] = sec["sun_black_color"].strip()
 
     if cp.has_section("p2"):
         sec = cp["p2"]
@@ -303,6 +309,30 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="Web-safe hex color for P3 thin rhombs",
     )
+    sun_highlight = parser.add_mutually_exclusive_group()
+    sun_highlight.add_argument(
+        "--p3-sun-highlight",
+        action="store_true",
+        default=argparse.SUPPRESS,
+        help="Split P3 thick-rhomb suns into two selectable colors",
+    )
+    sun_highlight.add_argument(
+        "--no-p3-sun-highlight",
+        action="store_false",
+        dest="p3_sun_highlight",
+        default=argparse.SUPPRESS,
+        help="Disable split P3 sun coloring",
+    )
+    parser.add_argument(
+        "--sun-white-color",
+        default=argparse.SUPPRESS,
+        help="Web-safe hex color for one P3 sun class (white-vertex suns)",
+    )
+    parser.add_argument(
+        "--sun-black-color",
+        default=argparse.SUPPRESS,
+        help="Web-safe hex color for one P3 sun class (black-vertex suns)",
+    )
     parser.add_argument(
         "--out-dir",
         type=Path,
@@ -334,8 +364,11 @@ def default_settings() -> dict[str, Any]:
         "seed": "star",
         "rotate": 0.0,
         # P3 colors
+        "p3_sun_highlight": False,
         "thick_color": "#003366",
         "thin_color": "#FFFF00",
+        "sun_white_color": "#FFCC00",
+        "sun_black_color": "#CC3333",
         # P2 colors
         "kite_color": "#003366",
         "dart_color": "#FFCC00",
@@ -390,6 +423,8 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
         tile_colors={
             "p3_thick": merged["thick_color"],
             "p3_thin": merged["thin_color"],
+            "p3_thick_sun_white": merged["sun_white_color"],
+            "p3_thick_sun_black": merged["sun_black_color"],
             "p2_kite": merged["kite_color"],
             "p2_dart": merged["dart_color"],
             "pentagon_a": merged["pentagon_a_color"],
@@ -399,6 +434,7 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
             "boat": merged["boat_color"],
             "diamond": merged["diamond_color"],
         },
+        p3_sun_highlight=bool(merged["p3_sun_highlight"]),
     )
 
 

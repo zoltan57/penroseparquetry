@@ -66,6 +66,8 @@ errors. Use the mouse wheel or zoom buttons and drag to pan. Circle width is
 the diameter, and changing units converts dimensions, including the minimum
 edge and border widths. Hex colors can be entered with or without `#`; swatches
 show the web-safe colors actually used.
+For P3, enable the optional sun-highlight toggle in Tile colors to split
+thick-rhomb suns into two deterministic accent classes with separate colors.
 The summary reports the effective edge and generation count. The edge profile
 selector applies one experimental profile to the whole pattern.
 For parabolic edges, adjust intensity with the slider or numeric field:
