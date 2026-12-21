@@ -27,7 +27,7 @@ class LayoutOptions(BaseModel):
     width: float = defaults.DEFAULT_WIDTH
     height: float | None = defaults.DEFAULT_HEIGHT
     units: Literal["mm", "in"] = defaults.DEFAULT_UNITS
-    bleed: float | None = None
+    bleed: float | None = defaults.DEFAULT_BLEED
     ngen: int = defaults.DEFAULT_GENERATIONS
     min_tile_edge: float = defaults.DEFAULT_MIN_TILE_EDGE
     seed: Literal["star", "sun"] = defaults.DEFAULT_SEED
@@ -36,7 +36,10 @@ class LayoutOptions(BaseModel):
     edge_profile: str = defaults.DEFAULT_EDGE_PROFILE
     parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY
     parabolic_apex: float = defaults.DEFAULT_PARABOLIC_APEX
-    borders: list[BorderOptions] = Field(default_factory=list)
+    borders: list[BorderOptions] = Field(default_factory=lambda: [
+        BorderOptions(thickness=thickness, color=color)
+        for thickness, color in defaults.DEFAULT_BORDERS
+    ])
 
     @field_validator("edge_profile")
     @classmethod
@@ -237,6 +240,15 @@ def default_settings() -> dict[str, Any]:
     return _flatten_settings(ParquetryPreset())
 
 
+def create_layout_spec(overrides: dict[str, Any] | None = None) -> LayoutSpec:
+    """Resolve Python API overrides; an omitted minimum edge means no floor."""
+    if overrides is not None and not isinstance(overrides, dict):
+        raise ValueError("Overrides must be an object")
+    api_defaults = {"layout": {"min_tile_edge": defaults.NO_MINIMUM_TILE_EDGE}}
+    merged = _deep_merge(api_defaults, overrides if overrides is not None else {})
+    return layout_spec_from_settings(resolve_settings(None, merged))
+
+
 def layout_spec_from_settings(settings: dict[str, Any]) -> LayoutSpec:
     priority = tuple(part.strip() for part in settings["p3_color_priority"].split(","))
     validate_color_priority(priority)
@@ -296,6 +308,9 @@ def layout_spec_from_settings(settings: dict[str, Any]) -> LayoutSpec:
         p3_orientation_highlight=bool(settings["p3_orientation_highlight"]),
         p3_vertex_highlight=bool(settings["p3_vertex_highlight"]),
         p3_color_priority=priority,
+        p3_parabolic=defaults.DEFAULT_P3_PARABOLIC,
+        p1_profiled=defaults.DEFAULT_P1_PROFILED,
+        p1_profile_kind=defaults.DEFAULT_P1_PROFILE_KIND,
     )
 
 

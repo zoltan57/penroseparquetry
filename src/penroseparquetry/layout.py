@@ -1,19 +1,35 @@
+"""Build layouts from fully specified inputs.
+
+LayoutSpec requires shape_kind, width, height, min_tile_edge, borders, units,
+bleed_margin, ngen, seed_kind, rotation_deg, tiling_family, tile_colors,
+p3_parabolic, p3_sun_highlight, p1_profiled, p1_profile_kind, edge_profile,
+parabolic_intensity, parabolic_apex, p3_orientation_highlight,
+p3_vertex_highlight, and p3_color_priority. Only edge_profile may be None,
+meaning no shared profile; legacy profile flags can still select a profile.
+All other fields must be non-null. A zero
+min_tile_edge means no minimum floor. Direct callers must supply the colors
+needed by their design. BorderBand requires non-null thickness and color.
+"""
+
 import math
 from collections.abc import Iterable
-from dataclasses import dataclass, field as dc_field
+from dataclasses import dataclass, fields
 from typing import Literal
 
 from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
 from . import config as defaults
-from .config import DEFAULT_TILE_COLORS, P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
+from .config import P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
 from .edge_profiles import ProfileKind, validate_parabolic_apex, validate_parabolic_intensity
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
-from .p3_tiling import P3_COLOR_RULES, generate_p3
+from .p3_tiling import generate_p3
 
 WEBSafe_LEVELS = defaults.WEB_SAFE_LEVELS
+# Resolution for curved shapes and buffering; tiny border fragments are omitted.
+_SHAPE_QUAD_SEGMENTS = 128
+_MIN_BORDER_FRAGMENT_AREA = 1e-7
 
 
 def snap_websafe(hex_color: str) -> str:
@@ -34,31 +50,41 @@ class BorderBand:
     thickness: float
     color: str
 
+    def __post_init__(self) -> None:
+        for field in fields(self):
+            if getattr(self, field.name) is None:
+                raise ValueError(f"{field.name} cannot be None")
+
 
 @dataclass
 class LayoutSpec:
     shape_kind: Literal["circle", "oval", "rectangle"]
     width: float
     height: float
-    min_tile_edge: float = defaults.NO_MINIMUM_TILE_EDGE
-    borders: list[BorderBand] = dc_field(default_factory=list)
-    units: Literal["mm", "in"] = defaults.DEFAULT_UNITS
-    bleed_margin: float = defaults.API_BLEED_MARGIN
-    ngen: int = defaults.DEFAULT_GENERATIONS
-    seed_kind: Literal["star", "sun"] = defaults.DEFAULT_SEED
-    rotation_deg: float = defaults.DEFAULT_ROTATION_DEGREES
-    tiling_family: Literal["P3", "P2", "P1"] = defaults.DEFAULT_TILING_FAMILY
-    tile_colors: dict[str, str] = dc_field(default_factory=lambda: dict(DEFAULT_TILE_COLORS))
-    p3_parabolic: bool = False
-    p3_sun_highlight: bool = defaults.API_P3_SUN_HIGHLIGHT
-    p1_profiled: bool = False
-    p1_profile_kind: ProfileKind = defaults.API_P1_PROFILE_KIND
-    edge_profile: ProfileKind | None = None
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX
-    p3_orientation_highlight: bool = defaults.DEFAULT_P3_ORIENTATION_HIGHLIGHT
-    p3_vertex_highlight: bool = defaults.DEFAULT_P3_VERTEX_HIGHLIGHT
-    p3_color_priority: tuple[str, ...] = P3_COLOR_RULES
+    min_tile_edge: float
+    borders: list[BorderBand]
+    units: Literal["mm", "in"]
+    bleed_margin: float
+    ngen: int
+    seed_kind: Literal["star", "sun"]
+    rotation_deg: float
+    tiling_family: Literal["P3", "P2", "P1"]
+    tile_colors: dict[str, str]
+    p3_parabolic: bool
+    p3_sun_highlight: bool
+    p1_profiled: bool
+    p1_profile_kind: ProfileKind
+    edge_profile: ProfileKind | None
+    parabolic_intensity: float
+    parabolic_apex: float
+    p3_orientation_highlight: bool
+    p3_vertex_highlight: bool
+    p3_color_priority: tuple[str, ...]
+
+    def __post_init__(self) -> None:
+        for field in fields(self):
+            if field.name != "edge_profile" and getattr(self, field.name) is None:
+                raise ValueError(f"{field.name} cannot be None")
 
 
 @dataclass
@@ -86,9 +112,9 @@ def make_outer_shape(spec: LayoutSpec) -> Polygon:
     if spec.width <= 0 or spec.height <= 0:
         raise ValueError("Shape width and height must be positive")
     if spec.shape_kind == "circle":
-        return Point(0.0, 0.0).buffer(spec.width / 2.0, quad_segs=defaults.SHAPE_QUAD_SEGMENTS)
+        return Point(0.0, 0.0).buffer(spec.width / 2.0, quad_segs=_SHAPE_QUAD_SEGMENTS)
     if spec.shape_kind == "oval":
-        unit_circle = Point(0.0, 0.0).buffer(1.0, quad_segs=defaults.SHAPE_QUAD_SEGMENTS)
+        unit_circle = Point(0.0, 0.0).buffer(1.0, quad_segs=_SHAPE_QUAD_SEGMENTS)
         return scale(unit_circle, xfact=spec.width / 2, yfact=spec.height / 2, origin=(0.0, 0.0))
     if spec.shape_kind == "rectangle":
         hw, hh = spec.width / 2.0, spec.height / 2.0
@@ -115,7 +141,7 @@ def build_borders_and_field(spec: LayoutSpec):
             raise ValueError("Border thickness cannot be negative")
         if band.thickness == 0:
             continue
-        inner = current.buffer(-band.thickness, join_style="mitre", quad_segs=defaults.SHAPE_QUAD_SEGMENTS)
+        inner = current.buffer(-band.thickness, join_style="mitre", quad_segs=_SHAPE_QUAD_SEGMENTS)
         if inner.is_empty or inner.area <= 0:
             raise ValueError("Border thickness consumed the entire shape")
         ring = current.difference(inner)
@@ -123,7 +149,7 @@ def build_borders_and_field(spec: LayoutSpec):
         current = inner
 
     bleed = spec.bleed_margin
-    bleed_zone = current.buffer(bleed, join_style="mitre", quad_segs=defaults.SHAPE_QUAD_SEGMENTS) if bleed > 0 else current
+    bleed_zone = current.buffer(bleed, join_style="mitre", quad_segs=_SHAPE_QUAD_SEGMENTS) if bleed > 0 else current
     return outer, bands, current, bleed_zone
 
 
@@ -147,7 +173,10 @@ def _build_tile_pieces(
     for tile_type, poly in raw_tiles:
         if poly.is_empty or not poly.intersects(bleed_zone):
             continue
-        color = snap_websafe(colors.get(tile_type, defaults.UNKNOWN_TILE_COLOR))
+        try:
+            color = snap_websafe(colors[tile_type])
+        except KeyError as exc:
+            raise ValueError(f"Missing color for tile type {tile_type}") from exc
         is_full_interior = poly.within(field)
         if is_full_interior:
             interior_count += 1
@@ -158,6 +187,12 @@ def _build_tile_pieces(
 
 
 def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
+    required = ["p3_thick", "p3_thin"]
+    if spec.p3_sun_highlight:
+        required.extend(("p3_thick_sun_white", "p3_thick_sun_black"))
+    missing = [key for key in required if key not in spec.tile_colors]
+    if missing:
+        raise ValueError(f"Missing P3 colors: {', '.join(missing)}")
     for rule, enabled in (
         ("orientation", spec.p3_orientation_highlight),
         ("vertex", spec.p3_vertex_highlight),
@@ -188,14 +223,7 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles,
         {
-            "p3_thick": spec.tile_colors.get("p3_thick", DEFAULT_TILE_COLORS["p3_thick"]),
-            "p3_thin": spec.tile_colors.get("p3_thin", DEFAULT_TILE_COLORS["p3_thin"]),
-            "p3_thick_sun_white": spec.tile_colors.get(
-                "p3_thick_sun_white", spec.tile_colors.get("p3_thick", DEFAULT_TILE_COLORS["p3_thick"])
-            ),
-            "p3_thick_sun_black": spec.tile_colors.get(
-                "p3_thick_sun_black", spec.tile_colors.get("p3_thick", DEFAULT_TILE_COLORS["p3_thick"])
-            ),
+            **{key: spec.tile_colors[key] for key in required},
             **{
                 f"{kind}_{key.removeprefix('p3_')}": color
                 for key, color in spec.tile_colors.items()
@@ -287,7 +315,7 @@ def render_borders_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     ])
     for idx, (ring, col) in enumerate(result.bands, start=1):
         for g in getattr(ring, "geoms", [ring]):
-            if g.geom_type == "Polygon" and g.area > defaults.MIN_BORDER_FRAGMENT_AREA:
+            if g.geom_type == "Polygon" and g.area > _MIN_BORDER_FRAGMENT_AREA:
                 lines.append(f'    <path id="border_{idx}" fill="{col}" d="{poly_to_svg_d(g)}"/>')
     lines.extend([
         "  </g>",
@@ -380,7 +408,7 @@ def render_combined_preview_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     lines.append(f'  <g id="borders_overlay" stroke="{defaults.OUTLINE_COLOR}" stroke-width="{stroke_band}">')
     for idx, (ring, col) in enumerate(result.bands, start=1):
         for g in getattr(ring, "geoms", [ring]):
-            if g.geom_type == "Polygon" and g.area > defaults.MIN_BORDER_FRAGMENT_AREA:
+            if g.geom_type == "Polygon" and g.area > _MIN_BORDER_FRAGMENT_AREA:
                 lines.append(f'    <path id="border_{idx}" fill="{col}" d="{poly_to_svg_d(g)}"/>')
     lines.append("  </g>")
 

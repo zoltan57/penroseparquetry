@@ -1,4 +1,9 @@
-"""Generate finite P1 patches using labelled composition rules."""
+"""Generate finite P1 patches using labelled composition rules.
+
+generate_p1 requires non-null min_edge, target_radius, ngen, seed_kind,
+rotation_deg, profiled, profile_kind, parabolic_intensity, and parabolic_apex.
+Zero min_edge disables the minimum floor. Callers provide resolved values.
+"""
 
 from __future__ import annotations
 
@@ -57,6 +62,8 @@ _BOAT = (
 )
 
 _MAX_TILES = defaults.MAX_TILES
+# Vertex checks use this tolerance relative to the tile edge.
+_VERTEX_TOLERANCE = 1e-8
 _CHILD_COUNTS = {
     "p1_pentagon_a": 6,
     "p1_pentagon_b": 7,
@@ -107,7 +114,7 @@ def _validate_shape(vertices: tuple[complex, ...], prototype: tuple[complex, ...
     if length == 0:
         raise ValueError(f"P1 {name} edge length must be positive")
     expected = _place_on_edge(prototype, 0, vertices[0], vertices[1])
-    if any(abs(actual - wanted) > length * defaults.VERTEX_TOLERANCE for actual, wanted in zip(vertices, expected)):
+    if any(abs(actual - wanted) > length * _VERTEX_TOLERANCE for actual, wanted in zip(vertices, expected)):
         raise ValueError(f"P1 {name} vertices must form a counterclockwise P1 {name}")
     return edge / (prototype[1] - prototype[0])
 
@@ -143,7 +150,7 @@ def decompose_pentagon(
     for _ in range(3):
         edge *= _TURN
         expected.append(expected[-1] + edge)
-    tolerance = length * defaults.VERTEX_TOLERANCE
+    tolerance = length * _VERTEX_TOLERANCE
     if any(abs(actual - wanted) > tolerance for actual, wanted in zip(vertices, expected)):
         raise ValueError("P1 pentagon vertices must form a regular counterclockwise pentagon")
 
@@ -231,13 +238,13 @@ def generate_p1(
     min_edge: float,
     target_radius: float,
     ngen: int,
-    seed_kind: str = defaults.DEFAULT_SEED,
-    rotation_deg: float = defaults.DEFAULT_ROTATION_DEGREES,
+    seed_kind: str,
+    rotation_deg: float,
     *,
-    profiled: bool = False,
-    profile_kind: ProfileKind = defaults.API_P1_PROFILE_KIND,
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
+    profiled: bool,
+    profile_kind: ProfileKind,
+    parabolic_intensity: float,
+    parabolic_apex: float,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P1 tiles covering a disk centered at the origin.
 
@@ -245,6 +252,11 @@ def generate_p1(
     steps, capped when the minimum edge is reached. Polygon coordinates are
     rounded on the configured precision grid relative to the tile edge.
     """
+    if any(value is None for value in (
+        min_edge, target_radius, ngen, seed_kind, rotation_deg, profiled,
+        profile_kind, parabolic_intensity, parabolic_apex,
+    )):
+        raise ValueError("generate_p1 arguments cannot be None")
     PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg).validate()
     if profile_kind not in PROFILE_KINDS:
         raise ValueError(f"Unknown P1 edge profile: {profile_kind}")

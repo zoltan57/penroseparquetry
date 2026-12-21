@@ -3,7 +3,8 @@ from xml.etree import ElementTree
 
 from shapely.affinity import scale
 
-from penroseparquetry.layout import BorderBand, LayoutSpec, build_layout
+from geometry_helpers import layout_spec as LayoutSpec
+from penroseparquetry.layout import BorderBand, build_layout
 from penroseparquetry.ui.dashboard import DashboardState
 from penroseparquetry.ui.preview import PreviewService, render_preview
 

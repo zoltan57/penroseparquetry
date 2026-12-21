@@ -12,6 +12,7 @@ from .layout import (
     write_combined_preview_svg,
     write_tiles_bleed_svg,
 )
+from .settings import create_layout_spec
 
 __all__ = [
     "BorderBand",
@@ -19,6 +20,7 @@ __all__ = [
     "LayoutSpec",
     "TilePiece",
     "build_layout",
+    "create_layout_spec",
     "main",
     "render_borders_svg",
     "render_combined_preview_svg",

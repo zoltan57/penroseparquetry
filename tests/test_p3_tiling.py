@@ -10,6 +10,7 @@ from shapely.affinity import rotate
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
+from geometry_helpers import generate_p3
 
 class P3TilingTests(unittest.TestCase):
     def test_profiled_edges_follow_matching_marks(self):
@@ -24,7 +25,7 @@ class P3TilingTests(unittest.TestCase):
                 with self.subTest(seed=seed, style=style):
                     shared = {}
                     for tile in tiles:
-                        for points in _profiled_edges(tile, 1, 1 + 0j, style):
+                        for points in _profiled_edges(tile, 1, 1 + 0j, style, 100, 30):
                             key = tuple(sorted(
                                 (round(point.real, 7), round(point.imag, 7))
                                 for point in (points[0], points[-1])
@@ -41,8 +42,6 @@ class P3TilingTests(unittest.TestCase):
                     self.assertGreater(matches, 0)
 
     def test_profiled_tiles_cover_target_without_overlaps(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         for seed in ("sun", "star"):
             for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                 with self.subTest(seed=seed, style=style):
@@ -57,8 +56,6 @@ class P3TilingTests(unittest.TestCase):
                     self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
 
     def test_parabolic_rounding_does_not_exhaust_tile_limit(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         tiles, edge, generations = generate_p3(
             25.4, 277.0, ngen=8, seed_kind="star", profile_kind="parabolic",
             parabolic_intensity=30, parabolic_apex=50, sun_coloring=True,
@@ -71,8 +68,6 @@ class P3TilingTests(unittest.TestCase):
         self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
 
     def test_seed_motifs_are_complete_rhombs(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         for seed in ("star", "sun"):
             with self.subTest(seed=seed):
                 tiles, edge, generations = generate_p3(25, 1, ngen=0, seed_kind=seed)
@@ -80,8 +75,6 @@ class P3TilingTests(unittest.TestCase):
                 self.assertEqual([tile_kind for tile_kind, _ in tiles], ["p3_thick"] * 5)
 
     def test_optional_sun_coloring_splits_thick_rhombs(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         plain, _, _ = generate_p3(25, 100, ngen=4, seed_kind="star")
         highlighted, _, _ = generate_p3(25, 100, ngen=4, seed_kind="star", sun_coloring=True)
         self.assertEqual(len(plain), len(highlighted))
@@ -106,8 +99,6 @@ class P3TilingTests(unittest.TestCase):
             self.assertEqual(set(_vertex_valences(patch).values()), {3, 4, 5, 6, 7})
 
     def test_color_rules_are_stable_across_rotation_and_profiles(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         for seed in ("sun", "star"):
             for rule in ("orientation_coloring", "vertex_coloring"):
                 with self.subTest(seed=seed, rule=rule):
@@ -132,8 +123,6 @@ class P3TilingTests(unittest.TestCase):
                         self.assertTrue(any("_vertex_" in kind for kind in kinds))
 
     def test_color_priority_selects_first_matching_rule(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         def classified(priority):
             return generate_p3(
                 25, 100, ngen=4, sun_coloring=True, orientation_coloring=True,
@@ -153,8 +142,6 @@ class P3TilingTests(unittest.TestCase):
             generate_p3(25, 100, ngen=4, color_priority=("sun", "sun", "vertex"))
 
     def test_vertex_coloring_falls_through_when_no_junction_is_complete(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         vertex_only, _, _ = generate_p3(25, 100, ngen=5, seed_kind="sun", vertex_coloring=True)
         combined, _, _ = generate_p3(
             25, 100, ngen=5, seed_kind="sun", vertex_coloring=True,
@@ -206,8 +193,8 @@ class P3TilingTests(unittest.TestCase):
     def test_layout_does_not_import_legacy_engine(self):
         code = (
             "import sys; "
-            "from penroseparquetry.layout import LayoutSpec, build_layout; "
-            "build_layout(LayoutSpec(shape_kind='circle', width=100, height=100, min_tile_edge=25, tiling_family='P3')); "
+            "from penroseparquetry import create_layout_spec, build_layout; "
+            "build_layout(create_layout_spec({'layout': {'shape': 'circle', 'width': 100, 'height': 100, 'min_tile_edge': 25, 'tiling_family': 'P3'}})); "
             "assert 'penroseparquetry.penrose' not in sys.modules; "
             "assert 'penroseparquetry.p3_legacy' not in sys.modules"
         )
@@ -215,8 +202,6 @@ class P3TilingTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_both_seeds_generate_edge_to_edge_rhombs_covering_the_target(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         for seed in ("sun", "star"):
             with self.subTest(seed=seed):
                 tiles, edge, _ = generate_p3(10, 80, ngen=4, seed_kind=seed)
@@ -248,8 +233,6 @@ class P3TilingTests(unittest.TestCase):
                         self.assertLess(midpoints[0].distance(coverage.boundary), edge * 1e-6)
 
     def test_parabolic_tiles_cover_target_without_overlaps_for_both_seeds(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         for seed in ("sun", "star"):
             for rotation in (0, 23):
                 with self.subTest(seed=seed, rotation=rotation):
@@ -346,8 +329,6 @@ class P3TilingTests(unittest.TestCase):
                     )
 
     def test_rotation_invalid_inputs_and_resource_limit(self):
-        from penroseparquetry.p3_tiling import generate_p3
-
         original, edge, count = generate_p3(25, 60, ngen=3, seed_kind="star")
         turned, turned_edge, turned_count = generate_p3(
             25, 60, ngen=3, seed_kind="star", rotation_deg=23

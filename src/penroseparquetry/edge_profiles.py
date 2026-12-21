@@ -1,4 +1,9 @@
-"""Normalized, complementary profiles for marked tile edges."""
+"""Normalized, complementary profiles for marked tile edges.
+
+profiled_edge requires non-null start, end, label, profile_kind,
+parabolic_intensity, and parabolic_apex arguments, even for non-parabolic
+profiles. Callers provide resolved values.
+"""
 
 import math
 from typing import Literal
@@ -8,7 +13,9 @@ from . import config as defaults
 ProfileKind = Literal["parabolic", "spike", "puzzle", "spikes-and-arcs"]
 PROFILE_KINDS = defaults.PROFILE_KINDS
 
-_PROFILE_DEPTHS = defaults.PROFILE_DEPTHS
+# Profile depths are fractions of the tile edge; arcs use this segment count.
+_PROFILE_DEPTHS = {"0": 0.035, "1": 0.055, "2": 0.075}
+_ARC_SEGMENTS = 16
 _PUZZLE_PROFILE = (
     (0.0, 0.0), (0.3125, 0.0), (0.4375, 0.25), (0.375, 0.5),
     (0.375, 0.75), (0.4375, 1.0), (0.5625, 1.0), (0.625, 0.75),
@@ -33,10 +40,13 @@ def validate_parabolic_apex(apex: float) -> None:
 
 
 def profiled_edge(
-    start: complex, end: complex, label: str, profile_kind: ProfileKind = defaults.API_P1_PROFILE_KIND,
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
+    start: complex, end: complex, label: str, profile_kind: ProfileKind,
+    parabolic_intensity: float, parabolic_apex: float,
 ) -> tuple[complex, ...]:
+    if any(value is None for value in (
+        start, end, label, profile_kind, parabolic_intensity, parabolic_apex
+    )):
+        raise ValueError("profiled_edge arguments cannot be None")
     depth = _PROFILE_DEPTHS[label[1:]]
     direction = -1 if label[0] == "+" else 1
     if profile_kind == "spike" or (profile_kind == "spikes-and-arcs" and label[1:] != "0"):
@@ -44,8 +54,8 @@ def profiled_edge(
     elif profile_kind == "spikes-and-arcs":
         profile = (
             (0.0, 0.0),
-            *((0.325 - depth * math.cos(math.pi * i / defaults.ARC_SEGMENTS),
-               math.sin(math.pi * i / defaults.ARC_SEGMENTS)) for i in range(defaults.ARC_SEGMENTS + 1)),
+            *((0.325 - depth * math.cos(math.pi * i / _ARC_SEGMENTS),
+               math.sin(math.pi * i / _ARC_SEGMENTS)) for i in range(_ARC_SEGMENTS + 1)),
             (1.0, 0.0),
         )
     elif profile_kind == "parabolic":

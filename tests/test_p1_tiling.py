@@ -8,6 +8,7 @@ from shapely import set_precision
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import unary_union
 
+from geometry_helpers import generate_p1, profiled_edge
 from penroseparquetry.p1_tiling import (
     MarkedTile,
     decompose,
@@ -172,7 +173,8 @@ class PentagonDecompositionTests(unittest.TestCase):
         })
 
     def test_profiled_edges_match_opposite_labels_and_distinguish_classes(self):
-        from penroseparquetry.p1_tiling import _profiled_edge, make_seed
+        from penroseparquetry.p1_tiling import make_seed
+        _profiled_edge = profiled_edge
 
         profiles = []
         for edge_class in ("0", "1", "2"):
@@ -208,8 +210,6 @@ class PentagonDecompositionTests(unittest.TestCase):
         self.assertEqual(classes, {"0", "1", "2"})
 
     def test_profiled_tiles_cover_target_without_overlaps(self):
-        from penroseparquetry.p1_tiling import generate_p1
-
         for seed in ("sun", "star"):
             for rotation in (0, 23):
                 with self.subTest(seed=seed, rotation=rotation):
@@ -225,7 +225,7 @@ class PentagonDecompositionTests(unittest.TestCase):
                     self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
 
     def test_selectable_profiles_match_shared_edges_and_have_distinct_shapes(self):
-        from penroseparquetry.p1_tiling import _profiled_edge
+        _profiled_edge = profiled_edge
 
         styles = {}
         for style in ("parabolic", "spike", "puzzle"):
@@ -257,8 +257,6 @@ class PentagonDecompositionTests(unittest.TestCase):
             self.assertLess(point.distance(styles["parabolic"]), 0.00023)
 
     def test_spikes_and_arcs_match_and_parabolic_intensity_changes_depth(self):
-        from penroseparquetry.edge_profiles import profiled_edge
-
         spike = profiled_edge(0j, 1 + 0j, "+1", "spike")
         self.assertLess(next(point.real for point in spike if point.imag != 0), 0.5)
         self.assertGreater(sum(point.imag == 0 for point in spike), 2)
@@ -277,7 +275,7 @@ class PentagonDecompositionTests(unittest.TestCase):
 
     def test_signed_parabolic_intensity_preserves_complementary_boundaries(self):
         from penroseparquetry.edge_profiles import (
-            profiled_edge, validate_parabolic_apex, validate_parabolic_intensity,
+            validate_parabolic_apex, validate_parabolic_intensity,
         )
 
         for edge_class in ("0", "1", "2"):
@@ -301,8 +299,6 @@ class PentagonDecompositionTests(unittest.TestCase):
                 validate_parabolic_apex(apex)
 
     def test_selectable_profiles_cover_target_without_overlaps(self):
-        from penroseparquetry.p1_tiling import generate_p1
-
         for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
             for seed in ("sun", "star"):
                 with self.subTest(style=style, seed=seed):

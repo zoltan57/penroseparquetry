@@ -1,4 +1,12 @@
-"""Generate P3 rhombs using marked golden-triangle decomposition."""
+"""Generate P3 rhombs using marked golden-triangle decomposition.
+
+generate_p3 requires min_edge, target_radius, ngen, seed_kind, rotation_deg,
+parabolic, profile_kind, parabolic_intensity, parabolic_apex, sun_coloring,
+orientation_coloring, vertex_coloring, and color_priority. Only profile_kind
+may be None (no shared profile); parabolic can still select the P3 prototype.
+All other arguments must be non-null. Zero min_edge disables the minimum
+floor. Callers provide resolved values.
+"""
 
 from __future__ import annotations
 
@@ -25,6 +33,11 @@ _GRID = defaults.COORDINATE_GRID_RATIO
 _PARABOLIC_SEGMENTS = defaults.PARABOLIC_SEGMENTS
 TileKind = Literal["p3_thick", "p3_thin"]
 _POINT_KEY_PRECISION = defaults.TILE_KEY_DECIMALS
+# Tolerances match complete junction angles and shared edge markings.
+_VERTEX_ANGLE_TOLERANCE = 1e-6
+_MARKING_TOLERANCE = 1e-7
+# Control offsets define the retained P3 parabolic prototype.
+_PROTOTYPE_PARABOLIC_OFFSETS = (0.08, 0.12)
 P3_COLOR_RULES = defaults.P3_COLOR_RULES
 
 
@@ -121,7 +134,7 @@ def _vertex_valences(tiles: list[_Rhomb]) -> dict[tuple[float, float], int]:
     return {
         point: len(values)
         for point, values in angles.items()
-        if math.isclose(sum(values), 2 * math.pi, abs_tol=defaults.VERTEX_ANGLE_TOLERANCE)
+        if math.isclose(sum(values), 2 * math.pi, abs_tol=_VERTEX_ANGLE_TOLERANCE)
     }
 
 
@@ -139,8 +152,8 @@ def _inflate(tiles: list[_Rhomb]) -> list[_Rhomb]:
                 key = _tile_key(child)
                 previous = children.get(key)
                 if previous is not None and (
-                    abs(previous.white - child.white) > defaults.MARKING_TOLERANCE
-                    or abs(previous.black - child.black) > defaults.MARKING_TOLERANCE
+                    abs(previous.white - child.white) > _MARKING_TOLERANCE
+                    or abs(previous.black - child.black) > _MARKING_TOLERANCE
                 ):
                     raise ValueError("P3 decomposition produced conflicting tile markings")
                 children.setdefault(key, child)
@@ -177,7 +190,7 @@ def _parabolic_edges(
         reverse = _reverse_edge(tile, index)
         a, b = (end, start) if reverse else (start, end)
         # Direct each curve by its vertex colors or matching arrow.
-        offset = defaults.P3_PROTOTYPE_PARABOLIC_OFFSETS[0 if index in (0, 3) else 1]
+        offset = _PROTOTYPE_PARABOLIC_OFFSETS[0 if index in (0, 3) else 1]
         control = (a + b) / 2 + 1j * (b - a) * offset
         points = tuple(
             ((1 - t) ** 2 * a + 2 * (1 - t) * t * control + t**2 * b) * rotation * edge
@@ -201,8 +214,8 @@ def _parabolic_polygons(tiles: list[_Rhomb], edge: float, rotation: complex) -> 
 
 def _profiled_edges(
     tile: _Rhomb, edge: float, rotation: complex, profile_kind: ProfileKind,
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
+    parabolic_intensity: float,
+    parabolic_apex: float,
 ) -> tuple[tuple[complex, ...], ...]:
     vertices = tile.vertices()
     result = []
@@ -243,7 +256,7 @@ def _profiled_polygons(
             if key not in edges:
                 edges[key] = candidate
             elif len(candidate) != len(edges[key]) or any(
-                abs(a - b) > edge * defaults.MARKING_TOLERANCE for a, b in zip(candidate, edges[key])
+                abs(a - b) > edge * _MARKING_TOLERANCE for a, b in zip(candidate, edges[key])
             ):
                 raise ValueError("P3 decomposition produced conflicting edge profiles")
             shared_curve = edges[key] if start_key == key[0] else edges[key][::-1]
@@ -264,19 +277,25 @@ def generate_p3(
     min_edge: float,
     target_radius: float,
     ngen: int,
-    seed_kind: str = defaults.DEFAULT_SEED,
-    rotation_deg: float = defaults.DEFAULT_ROTATION_DEGREES,
+    seed_kind: str,
+    rotation_deg: float,
     *,
-    parabolic: bool = False,
-    profile_kind: ProfileKind | None = None,
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
-    sun_coloring: bool = defaults.API_P3_SUN_HIGHLIGHT,
-    orientation_coloring: bool = defaults.DEFAULT_P3_ORIENTATION_HIGHLIGHT,
-    vertex_coloring: bool = defaults.DEFAULT_P3_VERTEX_HIGHLIGHT,
-    color_priority: tuple[str, ...] = P3_COLOR_RULES,
+    parabolic: bool,
+    profile_kind: ProfileKind | None,
+    parabolic_intensity: float,
+    parabolic_apex: float,
+    sun_coloring: bool,
+    orientation_coloring: bool,
+    vertex_coloring: bool,
+    color_priority: tuple[str, ...],
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P3 tiles covering a disk centered at the origin."""
+    if any(value is None for value in (
+        min_edge, target_radius, ngen, seed_kind, rotation_deg, parabolic,
+        parabolic_intensity, parabolic_apex, sun_coloring, orientation_coloring,
+        vertex_coloring, color_priority,
+    )):
+        raise ValueError("generate_p3 arguments cannot be None except profile_kind")
     if profile_kind is not None and profile_kind not in PROFILE_KINDS:
         raise ValueError(f"Unknown edge profile: {profile_kind}")
     validate_parabolic_intensity(parabolic_intensity)

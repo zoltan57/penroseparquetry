@@ -9,8 +9,12 @@ DEFAULT_SHAPE = "circle"
 DEFAULT_WIDTH = 560.0
 DEFAULT_HEIGHT = None
 DEFAULT_UNITS = "mm"
+# None selects the configured default for the chosen unit.
+DEFAULT_BLEED = None
 DEFAULT_BLEED_MM = 10.0
 DEFAULT_BLEED_IN = 0.375
+# Borders are (thickness, color) pairs in outer-to-inner order.
+DEFAULT_BORDERS: tuple[tuple[float, str], ...] = ()
 DEFAULT_GENERATIONS = 5
 DEFAULT_MIN_TILE_EDGE = 25.4
 # Zero means no lower bound for direct layout and generator calls.
@@ -58,34 +62,23 @@ P3_COLOR_RULES = ("sun", "orientation", "vertex")
 DEFAULT_P3_SUN_HIGHLIGHT = True
 DEFAULT_P3_ORIENTATION_HIGHLIGHT = False
 DEFAULT_P3_VERTEX_HIGHLIGHT = False
+DEFAULT_P3_PARABOLIC = False
+DEFAULT_P1_PROFILED = False
+DEFAULT_P1_PROFILE_KIND = "spike"
 PROFILE_KINDS = ("parabolic", "spike", "puzzle", "spikes-and-arcs")
-
-# Direct Python API defaults are retained until those APIs are reviewed.
-API_PARABOLIC_APEX = 30.0
-API_P3_SUN_HIGHLIGHT = False
-API_BLEED_MARGIN = 10.0
-API_P1_PROFILE_KIND = "spike"
 
 # Geometry limits and tolerances protect against excessive or invalid patches.
 MAX_TILES = 20_000
 MAX_BORDERS = 3
-SHAPE_QUAD_SEGMENTS = 128
 COVERAGE_QUAD_SEGMENTS = 64
 COORDINATE_GRID_RATIO = 1e-9
 TILE_KEY_DECIMALS = 7
 COVERAGE_AREA_TOLERANCE = 1e-8
 OVERLAP_AREA_TOLERANCE = 1e-10
-VERTEX_TOLERANCE = 1e-8
-MARKING_TOLERANCE = 1e-7
-VERTEX_ANGLE_TOLERANCE = 1e-6
 COVERAGE_SCALE_MARGIN = 1e-8
 
-# Shared edge profiles use depths relative to the tile edge.
-PROFILE_DEPTHS = {"0": 0.035, "1": 0.055, "2": 0.075}
+# Shared parabolic profiles and the P3 prototype use this segment count.
 PARABOLIC_SEGMENTS = 32
-ARC_SEGMENTS = 16
-# Control-point offsets for the retained direct-API P3 parabolic prototype.
-P3_PROTOTYPE_PARABOLIC_OFFSETS = (0.08, 0.12)
 MIN_PARABOLIC_INTENSITY = -225.0
 MAX_PARABOLIC_INTENSITY = 225.0
 MIN_PARABOLIC_APEX = 25.0
@@ -100,8 +93,6 @@ PREVIEW_BORDER_STROKE_WIDTH = {"mm": 0.25, "in": 0.010}
 PREVIEW_TILE_STROKE_FACTOR = 0.8
 INTERIOR_TILE_OPACITY = 1.0
 OVERLAP_TILE_OPACITY = 0.65
-MIN_BORDER_FRAGMENT_AREA = 1e-7
-UNKNOWN_TILE_COLOR = "#003366"
 WEB_SAFE_LEVELS = (0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF)
 OUTLINE_COLOR = "#000000"
 TILE_OUTLINE_COLOR = "#222222"

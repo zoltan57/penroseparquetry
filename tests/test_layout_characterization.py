@@ -11,11 +11,11 @@ from shapely.affinity import rotate
 from shapely.geometry import Point
 from shapely.ops import unary_union
 
+from geometry_helpers import generate_p1, generate_p2, generate_p3, layout_spec as LayoutSpec
 from penroseparquetry import render_borders_svg, write_borders_svg
 from penroseparquetry.layout import (
     BorderBand,
     LayoutResult,
-    LayoutSpec,
     build_layout,
     make_outer_shape,
     poly_to_svg_d,
@@ -24,9 +24,6 @@ from penroseparquetry.layout import (
     write_combined_preview_svg,
     write_tiles_bleed_svg,
 )
-from penroseparquetry.p1_tiling import generate_p1
-from penroseparquetry.p2_tiling import generate_p2
-from penroseparquetry.p3_tiling import generate_p3
 
 
 class LayoutCharacterizationTests(unittest.TestCase):
@@ -219,8 +216,6 @@ class LayoutCharacterizationTests(unittest.TestCase):
         self.assertEqual(colors["p3_thick_sun_black"], "#CC3333")
 
     def test_p1_generator_supports_rotation(self):
-        from penroseparquetry.p1_tiling import generate_p1
-
         unrotated, edge, count = generate_p1(25, 30, ngen=4, seed_kind="sun")
         rotated, rotated_edge, rotated_count = generate_p1(
             25, 30, ngen=4, seed_kind="sun", rotation_deg=36
@@ -233,8 +228,6 @@ class LayoutCharacterizationTests(unittest.TestCase):
             self.assertLess(actual.symmetric_difference(expected).area, 25**2 * 1e-7)
 
     def test_p1_generator_covers_target_radius_for_both_seeds(self):
-        from penroseparquetry.p1_tiling import generate_p1
-
         target = Point(0, 0).buffer(80, quad_segs=64)
         for seed in ("star", "sun"):
             with self.subTest(seed=seed):
@@ -255,8 +248,6 @@ class LayoutCharacterizationTests(unittest.TestCase):
                         )
 
     def test_p1_small_target_keeps_centered_seed(self):
-        from penroseparquetry.p1_tiling import generate_p1
-
         for seed in ("star", "sun"):
             with self.subTest(seed=seed):
                 tiles, _, generations = generate_p1(25, 1, ngen=4, seed_kind=seed)

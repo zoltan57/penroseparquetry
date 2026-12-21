@@ -1,9 +1,12 @@
 import os
 import tempfile
 import unittest
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import patch
 
+from penroseparquetry import LayoutSpec
+from penroseparquetry import config
 from penroseparquetry.colors import DEFAULT_TILE_COLORS
 from penroseparquetry.settings import (
     ParquetryPreset,
@@ -15,6 +18,67 @@ from penroseparquetry.settings import (
 
 
 class ConfigurationTests(unittest.TestCase):
+    def test_python_api_resolves_partial_design_and_colors(self):
+        from penroseparquetry import create_layout_spec
+
+        spec = create_layout_spec({
+            "layout": {"width": 100, "height": 80, "edge_profile": "spike"},
+            "p3": {"thick_color": "#663300"},
+        })
+        self.assertEqual((spec.width, spec.height, spec.edge_profile), (100, 80, "spike"))
+        self.assertEqual(spec.min_tile_edge, 0)
+        self.assertEqual(spec.tile_colors["p3_thick"], "#663300")
+        self.assertEqual(spec.tile_colors["p3_thin"], DEFAULT_TILE_COLORS["p3_thin"])
+
+    def test_direct_layout_requires_explicit_values(self):
+        with self.assertRaises(TypeError):
+            LayoutSpec(shape_kind="circle", width=100, height=100)
+
+    def test_direct_generators_require_explicit_options(self):
+        from penroseparquetry.edge_profiles import profiled_edge
+        from penroseparquetry.p1_tiling import generate_p1
+        from penroseparquetry.p2_tiling import generate_p2
+        from penroseparquetry.p3_tiling import generate_p3
+
+        for generator in (generate_p1, generate_p2, generate_p3):
+            with self.subTest(generator=generator.__name__), self.assertRaises(TypeError):
+                generator(25, 30, 2)
+        with self.assertRaises(TypeError):
+            profiled_edge(0j, 1 + 0j, "+1")
+
+    def test_explicit_nonnullable_inputs_reject_none(self):
+        from penroseparquetry import BorderBand, create_layout_spec
+        from penroseparquetry.edge_profiles import profiled_edge
+
+        with self.assertRaisesRegex(ValueError, "rotation_deg"):
+            replace(create_layout_spec(), rotation_deg=None)
+        with self.assertRaisesRegex(ValueError, "color"):
+            BorderBand(1, None)
+        with self.assertRaisesRegex(ValueError, "cannot be None"):
+            profiled_edge(0j, 1 + 0j, "+1", "spike", None, 30)
+
+    def test_direct_layout_rejects_missing_colors(self):
+        from penroseparquetry import build_layout, create_layout_spec
+
+        spec = replace(create_layout_spec(), tile_colors={"p3_thick": "#003366"})
+        with self.assertRaisesRegex(ValueError, "Missing P3 colors"):
+            build_layout(spec)
+
+    def test_python_api_rejects_non_mapping_overrides(self):
+        from penroseparquetry import create_layout_spec
+
+        with self.assertRaisesRegex(ValueError, "Overrides must be"):
+            create_layout_spec([])
+
+    def test_configured_borders_are_copied_for_each_settings_instance(self):
+        with patch.object(config, "DEFAULT_BORDERS", ((2.0, "#003300"),)):
+            first = ParquetryPreset()
+            second = ParquetryPreset()
+
+        self.assertEqual((first.layout.borders[0].thickness, first.layout.borders[0].color), (2, "#003300"))
+        first.layout.borders.clear()
+        self.assertEqual(len(second.layout.borders), 1)
+
     def test_preset_cli_environment_and_defaults_resolve_per_field(self):
         with tempfile.TemporaryDirectory() as temporary:
             preset = Path(temporary) / "partial.cfg"

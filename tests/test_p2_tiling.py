@@ -8,6 +8,7 @@ from shapely.affinity import rotate
 from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 
+from geometry_helpers import generate_p2
 
 PHI = (1 + math.sqrt(5)) / 2
 
@@ -39,7 +40,7 @@ class P2TilingTests(unittest.TestCase):
                 with self.subTest(seed=seed, style=style):
                     shared = {}
                     for tile in tiles:
-                        for points in _profiled_edges(tile, 1, 1 + 0j, style):
+                        for points in _profiled_edges(tile, 1, 1 + 0j, style, 100, 30):
                             key = tuple(sorted(
                                 (round(point.real, 7), round(point.imag, 7))
                                 for point in (points[0], points[-1])
@@ -57,8 +58,6 @@ class P2TilingTests(unittest.TestCase):
                     self.assertEqual(lengths, {1.0, round(PHI, 6)})
 
     def test_profiled_tiles_cover_target_without_overlaps(self):
-        from penroseparquetry.p2_tiling import generate_p2
-
         for seed in ("sun", "star"):
             for style in ("parabolic", "spike", "puzzle", "spikes-and-arcs"):
                 with self.subTest(seed=seed, style=style):
@@ -73,8 +72,6 @@ class P2TilingTests(unittest.TestCase):
                     self.assertLess(sum(poly.area for poly in polygons) - coverage.area, edge**2 * 1e-8)
 
     def test_seed_motifs_are_five_complete_tiles(self):
-        from penroseparquetry.p2_tiling import generate_p2
-
         for seed, expected in (("sun", "p2_kite"), ("star", "p2_dart")):
             with self.subTest(seed=seed):
                 tiles, edge, generations = generate_p2(25, 1, ngen=0, seed_kind=seed)
@@ -82,8 +79,6 @@ class P2TilingTests(unittest.TestCase):
                 self.assertEqual([kind for kind, _ in tiles], [expected] * 5)
 
     def test_both_seeds_generate_valid_tiles_that_cover_the_target(self):
-        from penroseparquetry.p2_tiling import generate_p2
-
         for seed in ("sun", "star"):
             with self.subTest(seed=seed):
                 tiles, edge, generations = generate_p2(10, 80, ngen=4, seed_kind=seed)
@@ -130,8 +125,6 @@ class P2TilingTests(unittest.TestCase):
                         self.assertLess(midpoint.distance(coverage.boundary), edge * 1e-6)
 
     def test_vertex_matching_through_generations_and_rotation(self):
-        from penroseparquetry.p2_tiling import generate_p2
-
         for seed in ("sun", "star"):
             for generation in range(5):
                 for rotation in (0, 23):
@@ -145,8 +138,6 @@ class P2TilingTests(unittest.TestCase):
                         self.assertFalse(conflicts)
 
     def test_vertex_matching_detects_forbidden_edge_join(self):
-        from penroseparquetry.p2_tiling import generate_p2
-
         tiles, edge, _ = generate_p2(25, 1, ngen=0, seed_kind="sun")
         kind, kite = tiles[0]
         start, end = list(kite.exterior.coords)[:2]
@@ -157,8 +148,6 @@ class P2TilingTests(unittest.TestCase):
         self.assertEqual((len(conflicts), shared), (2, 2))
 
     def test_rotation_and_invalid_inputs(self):
-        from penroseparquetry.p2_tiling import generate_p2
-
         original, edge, count = generate_p2(25, 60, ngen=3, seed_kind="sun")
         turned, turned_edge, turned_count = generate_p2(
             25, 60, ngen=3, seed_kind="sun", rotation_deg=23

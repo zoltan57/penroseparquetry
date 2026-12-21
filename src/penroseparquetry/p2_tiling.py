@@ -1,4 +1,10 @@
-"""Generate P2 kites and darts from their marked triangular halves."""
+"""Generate P2 kites and darts from their marked triangular halves.
+
+generate_p2 requires min_edge, target_radius, ngen, seed_kind, rotation_deg,
+profile_kind, parabolic_intensity, and parabolic_apex. Only profile_kind may
+be None (straight edges); all other arguments must be non-null. Zero min_edge
+disables the minimum floor. Callers provide resolved values.
+"""
 
 from __future__ import annotations
 
@@ -105,8 +111,8 @@ def _polygons(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygo
 
 def _profiled_edges(
     tile: _Tile, edge: float, rotation: complex, profile_kind: ProfileKind,
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
+    parabolic_intensity: float,
+    parabolic_apex: float,
 ) -> tuple[tuple[complex, ...], ...]:
     vertices = tile.vertices()
     result = []
@@ -151,18 +157,23 @@ def generate_p2(
     min_edge: float,
     target_radius: float,
     ngen: int,
-    seed_kind: str = defaults.DEFAULT_SEED,
-    rotation_deg: float = defaults.DEFAULT_ROTATION_DEGREES,
+    seed_kind: str,
+    rotation_deg: float,
     *,
-    profile_kind: ProfileKind | None = None,
-    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
-    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
+    profile_kind: ProfileKind | None,
+    parabolic_intensity: float,
+    parabolic_apex: float,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole kites and darts covering a disk centered at the origin.
 
     The edge is the shorter side of each tile. Each generation applies a
     phi-scale P2 decomposition and completes boundary half-tiles.
     """
+    if any(value is None for value in (
+        min_edge, target_radius, ngen, seed_kind, rotation_deg,
+        parabolic_intensity, parabolic_apex,
+    )):
+        raise ValueError("generate_p2 arguments cannot be None except profile_kind")
     if profile_kind is not None and profile_kind not in PROFILE_KINDS:
         raise ValueError(f"Unknown edge profile: {profile_kind}")
     validate_parabolic_intensity(parabolic_intensity)
