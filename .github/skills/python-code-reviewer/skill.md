@@ -32,6 +32,15 @@ Review this repository with concrete, file-based evidence and practical recommen
 6. Produce findings with concrete path/line evidence and clear fix recommendations.
 7. Validate recommendations against all affected call sites before finalizing.
 
+## Review Report Template
+
+Before drafting a report, read
+[references/review-template.md](references/review-template.md) and use its section
+structure. The template adapts the architecture/code review format to this
+repository; do not depend on templates or reports in other checkouts. Keep
+repo-specific deterministic checks in Appendix A, and mark a section
+not-applicable only when its scope genuinely does not apply.
+
 ## Deterministic Checks
 
 Always include explicit pass/fail checks for:
@@ -48,4 +57,6 @@ Write reports to:
 
 - `docs/reviews/<YYYY-MM-DD>-code-review.md`
 
-Use the existing 10-section architecture/code review template structure, with findings grouped by severity and each finding backed by file/line evidence.
+Use the 10 numbered sections and required checks in the linked review template.
+Group findings by severity; every finding must include concrete file/line
+evidence, reachability, impact, blast radius, and a practical recommendation.
