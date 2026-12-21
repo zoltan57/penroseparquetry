@@ -1,13 +1,17 @@
-"""Dashboard configuration, validation, and explicit persistence."""
+"""Dashboard configuration and validation."""
 
-import math
-import os
 import re
-import tempfile
 from pathlib import Path
 from typing import Any
 
-from ..cli import default_settings, layout_spec_from_settings, load_cfg
+import tomli_w
+
+from ..cli import (
+    ParquetryPreset,
+    default_settings,
+    layout_spec_from_settings,
+    load_cfg,
+)
 from ..layout import BorderBand, LayoutSpec, P3_EXTRA_COLORS
 from .dashboard import DashboardState
 
@@ -29,7 +33,7 @@ def _normalize_color(color: str) -> str:
     return f"#{cleaned}"
 
 
-def settings_from_config(path: Path | None) -> dict[str, Any]:
+def settings_from_preset(path: Path | None) -> dict[str, Any]:
     values = default_settings()
     values.update(load_cfg(path))
     spec = layout_spec_from_settings(values)
@@ -123,77 +127,52 @@ def output_directory(root: Path, folder: str) -> Path:
     return result
 
 
-def save_config(path: Path, values: dict[str, Any], spec: LayoutSpec) -> None:
-    height = spec.height
-    if spec.shape_kind == "circle" and (not math.isfinite(height) or height <= 0):
-        height = spec.width
-    sections = {
+def export_preset_text(values: dict[str, Any], spec: LayoutSpec) -> str:
+    preset = {
         "layout": {
-            "shape": spec.shape_kind, "width": spec.width, "height": height,
-            "units": spec.units, "bleed": spec.bleed_margin, "ngen": spec.ngen,
-            "min_tile_edge": "" if spec.min_tile_edge is None else spec.min_tile_edge,
-            "seed": spec.seed_kind, "rotate": spec.rotation_deg, "tiling_family": spec.tiling_family,
+            "shape": spec.shape_kind,
+            "width": spec.width,
+            "height": spec.height,
+            "units": spec.units,
+            "bleed": spec.bleed_margin,
+            "ngen": spec.ngen,
+            "seed": spec.seed_kind,
+            "rotate": spec.rotation_deg,
+            "tiling_family": spec.tiling_family,
             "edge_profile": spec.edge_profile or "straight",
             "parabolic_intensity": spec.parabolic_intensity,
             "parabolic_apex": spec.parabolic_apex,
+            "borders": [
+                {"thickness": border.thickness, "color": _normalize_color(border.color)}
+                for border in spec.borders
+            ],
         },
-        "borders": {
-            f"border_{i + 1}": (
-                f"{spec.borders[i].thickness}:{spec.borders[i].color}" if i < len(spec.borders) else ""
-            ) for i in range(3)
-        },
-        "p3": {
-            key: values[key] for key in (
-                "thick_color", "thin_color", "sun_white_color", "sun_black_color",
-                *(f"{key.removeprefix('p3_')}_color" for key in P3_EXTRA_COLORS),
-            )
-        } | {
-            f"{rule}_highlight": values[f"p3_{rule}_highlight"]
-            for rule in ("sun", "orientation", "vertex")
-        } | {"color_priority": values["p3_color_priority"]},
-        "p2": {key: values[key] for key in ("kite_color", "dart_color")},
-        "p1": {key: values[key] for key in (
-            "pentagon_a_color", "pentagon_b_color", "pentagon_c_color",
-            "star_color", "boat_color", "diamond_color",
-        )},
         "output": {"out_dir": values["out_dir"], "prefix": values["prefix"]},
+        "p3": {
+            "thick_color": values["thick_color"],
+            "thin_color": values["thin_color"],
+            "sun_highlight": values["p3_sun_highlight"],
+            "sun_white_color": values["sun_white_color"],
+            "sun_black_color": values["sun_black_color"],
+            "orientation_highlight": values["p3_orientation_highlight"],
+            "vertex_highlight": values["p3_vertex_highlight"],
+            "color_priority": values["p3_color_priority"],
+            **{
+                f"{key.removeprefix('p3_')}_color": values[f"{key.removeprefix('p3_')}_color"]
+                for key in P3_EXTRA_COLORS
+            },
+        },
+        "p2": {"kite_color": values["kite_color"], "dart_color": values["dart_color"]},
+        "p1": {
+            "pentagon_a_color": values["pentagon_a_color"],
+            "pentagon_b_color": values["pentagon_b_color"],
+            "pentagon_c_color": values["pentagon_c_color"],
+            "star_color": values["star_color"],
+            "boat_color": values["boat_color"],
+            "diamond_color": values["diamond_color"],
+        },
     }
-    original = path.read_text(encoding="utf-8") if path.exists() else ""
-    remaining = {section: dict(options) for section, options in sections.items()}
-    lines: list[str] = []
-    current = ""
-
-    def flush() -> None:
-        if current in remaining:
-            lines.extend(f"{key} = {value}\n" for key, value in remaining.pop(current).items())
-
-    for line in original.splitlines(keepends=True):
-        match = re.match(r"^\s*\[([^]]+)\]", line)
-        if match:
-            flush()
-            current = match.group(1).lower()
-        else:
-            match = re.match(r"^(\s*)([A-Za-z_][A-Za-z_0-9]*)\s*[=:]", line)
-            if match and current in remaining:
-                key = match.group(2).lower()
-                if key in remaining[current]:
-                    lines.append(f"{match.group(1)}{key} = {remaining[current].pop(key)}\n")
-                    continue
-        lines.append(line if line.endswith(("\n", "\r")) else line + "\n")
-    flush()
-    for section, options in remaining.items():
-        lines.append(f"\n[{section}]\n")
-        lines.extend(f"{key} = {value}\n" for key, value in options.items())
-    temporary: str | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=path.parent, delete=False
-        ) as file:
-            temporary = file.name
-            file.writelines(lines)
-        if path.exists():
-            os.chmod(temporary, path.stat().st_mode)
-        os.replace(temporary, path)
-    finally:
-        if temporary is not None and os.path.exists(temporary):
-            os.unlink(temporary)
+    if spec.min_tile_edge is not None:
+        preset["layout"]["min_tile_edge"] = spec.min_tile_edge
+    validated = ParquetryPreset.model_validate(preset)
+    return tomli_w.dumps(validated.model_dump(mode="json", exclude_none=True))

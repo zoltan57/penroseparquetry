@@ -3,8 +3,9 @@
 ## CLI entrypoint
 
 - Package entrypoint: `penroseparquetry`
-- Config file: `parquetry.cfg` (default when present)
-- CLI arguments override config values.
+- Preset option: `--preset path/to/file.cfg` (explicit only; no implicit lookup)
+- Startup precedence per field: explicit CLI flags > selected preset > `PARQUETRY_` environment values > typed defaults.
+- Presets are TOML files (the `.cfg` extension is still used).
 
 ## Key input contract
 
@@ -41,10 +42,10 @@ width and height to appear non-circular.
 ## Output contract
 
 The default prefix is the shape immediately followed by the width, such as
-`oval406.4`. An explicit `--prefix` or nonblank config `prefix` overrides it.
+`oval406.4`. An explicit `--prefix` or nonblank preset `output.prefix` overrides it.
 Both accept macros in square brackets, using configuration parameter names:
 
-```ini
+```toml
 [output]
 prefix = [tiling_family]x[ngen]_[shape][width]x[height]
 ```
@@ -61,8 +62,8 @@ and minimum edge. Supported names are layout options (`shape`, `width`, `height`
 absent bands. Filename-invalid characters in macro values become underscores;
 for example, `5:#003300` becomes `5_#003300`. Literal path separators and
 invalid filename characters, malformed macros, and unknown names are errors.
-`prefix` cannot reference itself. A CLI `--prefix` replaces the configured
-template, and an empty config prefix retains the default.
+`prefix` cannot reference itself. A CLI `--prefix` replaces the preset
+template, and an empty preset prefix retains the default.
 
 Each successful run writes:
 
@@ -102,12 +103,12 @@ Run, for example:
 uv run penroseparquetry --tiling-family P2 --edge-profile parabolic --prefix trial
 ```
 
-The CLI, config `[layout] edge_profile`, and dashboard select one edge style
+The CLI, preset `[layout] edge_profile`, and dashboard select one edge style
 for the entire P1, P2, or P3 pattern: `straight`, `parabolic`, `spike`,
 `spikes-and-arcs`, or `puzzle` (a polygonal puzzle-piece approximation).
 `--edge-profile straight`
-overrides a profiled config. Preview and SVG saving do not save config changes;
-use the separate dashboard action to do that.
+overrides a profiled preset value. Preview and SVG saving do not mutate a source
+preset; use the dashboard preset download action to export edited settings.
 
 The `spike` style uses small, off-center triangular points. The
 `spikes-and-arcs` style uses rounded semicircular tabs for class `0` and

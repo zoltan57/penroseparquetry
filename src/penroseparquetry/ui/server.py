@@ -1,7 +1,6 @@
 """Loopback-only HTTP boundary for the local dashboard."""
 
 import argparse
-import configparser
 import json
 import logging
 import secrets
@@ -21,7 +20,7 @@ from ..layout import (
 )
 from .dashboard import DashboardState
 from .preview import PreviewRequest, render_preview
-from .settings import output_directory, parse_settings, save_config, settings_from_config, settings_from_spec
+from .settings import export_preset_text, output_directory, parse_settings, settings_from_preset, settings_from_spec
 
 _LOG = logging.getLogger(__name__)
 _ASSETS = Path(__file__).parent / "assets"
@@ -31,15 +30,12 @@ _MAX_BODY = 128 * 1024
 class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, root: Path, config: Path | None, port: int = 0):
+    def __init__(self, root: Path, preset: Path | None, port: int = 0):
         self.root = root.resolve()
-        self.config = config if config is not None else self.root / "parquetry.cfg"
+        self.preset = preset
         defaults = default_settings()
         self.defaults = settings_from_spec(layout_spec_from_settings(defaults), defaults)
-        self.loaded = (
-            settings_from_config(self.config)
-            if config is not None or self.config.exists() else self.defaults
-        )
+        self.loaded = settings_from_preset(self.preset) if self.preset is not None else self.defaults
         self.token = secrets.token_urlsafe(32)
         self.generation_lock = threading.Lock()
         super().__init__(("127.0.0.1", port), DashboardHandler)
@@ -139,11 +135,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "edge_is_default": image.spec.min_tile_edge is None,
                 "requested_ngen": image.spec.ngen,
             }
-        if self.path == "/api/save-config":
+        if self.path == "/api/export-preset":
             output_directory(self.server.root, values["out_dir"])
             resolve_filename_prefix(values["prefix"], values, spec)
-            save_config(self.server.config, values, spec)
-            return {"message": "Settings saved"}
+            return {
+                "filename": f"{spec.tiling_family.lower()}-preset.cfg",
+                "content": export_preset_text(values, spec),
+            }
         if self.path == "/api/save-svg":
             folder = output_directory(self.server.root, values["out_dir"])
             prefix = resolve_output_prefix(values["prefix"], values, spec)
@@ -163,17 +161,17 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Open the local Penrose dashboard")
-    parser.add_argument("--config", type=Path, help="Configuration file (default: ./parquetry.cfg)")
+    parser.add_argument("--preset", type=Path, help="TOML preset file (.cfg extension supported)")
     parser.add_argument("--port", type=int, default=0, help="Loopback port (default: automatic)")
     parser.add_argument("--no-browser", action="store_true", help="Print the URL without opening a browser")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     try:
-        server = DashboardServer(Path.cwd(), args.config, args.port)
+        server = DashboardServer(Path.cwd(), args.preset, args.port)
     except (ValueError, argparse.ArgumentTypeError) as exc:
         _LOG.error("Validation: could not start dashboard: %s", exc)
         raise SystemExit(1) from exc
-    except (OSError, configparser.Error) as exc:
+    except OSError as exc:
         _LOG.exception("Could not read dashboard configuration or start server")
         raise SystemExit(1) from exc
     url = f"http://127.0.0.1:{server.server_port}/"

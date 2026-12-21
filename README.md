@@ -27,13 +27,18 @@ Requires Python 3.12 or newer and [uv](https://docs.astral.sh/uv/).
 uv sync --locked
 ```
 
-### 2) Run with config defaults
+### 2) Run with built-in defaults
 
 ```bash
 uv run penroseparquetry
 ```
 
-This uses [parquetry.cfg](./parquetry.cfg) when present.
+This intentionally uses typed built-in defaults (P3 family, 406.4 mm rectangle) unless overridden.
+To start from the shipped hand-edited preset, pass:
+
+```bash
+uv run penroseparquetry --preset presets/p1-rectangle-914x610-mm.cfg
+```
 ### 3) Run with CLI overrides
 
 ```bash
@@ -55,8 +60,8 @@ limitations and the earlier family-specific prototypes.
 uv run penroseparquetry-ui
 ```
 
-The local dashboard opens in a browser and uses `parquetry.cfg` from the working
-directory when present. Pass `--config path` to load a different file, or
+The local dashboard opens in a browser with built-in defaults. Pass
+`--preset path` to load a TOML preset (`.cfg` extension supported), or
 `--no-browser` to print the local URL instead. Stop the server with Ctrl+C.
 It listens only on `127.0.0.1`; keep it running while using the dashboard.
 
@@ -87,8 +92,8 @@ Switching views fits the selected pattern to the preview window.
 
 **Save three SVGs** writes to the selected relative folder under the working
 directory, using the same filename templates as the CLI. Existing files with
-matching names are replaced after confirmation. **Save settings to config** is a
-separate confirmed action; it preserves existing comments and other sections.
+matching names are replaced after confirmation. **Download preset (.cfg)** exports
+the current settings as TOML without rewriting any existing source file.
 Reset restores the settings loaded on startup; Restore defaults uses the CLI
 defaults. For safety, the dashboard requires a relative output folder inside
 the working directory; existing configurations with absolute output folders

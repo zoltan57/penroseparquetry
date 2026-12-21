@@ -1,8 +1,11 @@
 import argparse
-import configparser
 import re
+import tomllib
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from .edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
 from .layout import (
@@ -19,6 +22,125 @@ from .layout import (
 from .p3_tiling import P3_COLOR_RULES, validate_color_priority
 
 
+class BorderOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    thickness: float
+    color: str
+
+
+class LayoutOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    shape: Literal["circle", "oval", "rectangle"] = "rectangle"
+    width: float = 406.4
+    height: float | None = None
+    units: Literal["mm", "in"] = "mm"
+    bleed: float | None = None
+    ngen: int = 5
+    min_tile_edge: float | None = None
+    seed: Literal["star", "sun"] = "star"
+    rotate: float = 0.0
+    tiling_family: Literal["P3", "P2", "P1"] = "P3"
+    edge_profile: str = "straight"
+    parabolic_intensity: float = 100.0
+    parabolic_apex: float = 30.0
+    borders: list[BorderOptions] = Field(default_factory=list)
+
+    @field_validator("edge_profile")
+    @classmethod
+    def _validate_edge_profile(cls, value: str) -> str:
+        profile = value.lower()
+        if profile not in ("straight", *PROFILE_KINDS):
+            raise ValueError("Edge profile must be straight, parabolic, spike, puzzle, or spikes-and-arcs")
+        return profile
+
+    @field_validator("tiling_family")
+    @classmethod
+    def _normalize_family(cls, value: str) -> str:
+        return value.upper()
+
+
+class OutputOptions(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    out_dir: Path = Path("images")
+    prefix: str | None = None
+
+
+class P3Options(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    thick_color: str = "#003366"
+    thin_color: str = "#FFFF00"
+    sun_highlight: bool = False
+    sun_white_color: str = "#FFCC00"
+    sun_black_color: str = "#CC3333"
+    orientation_highlight: bool = False
+    vertex_highlight: bool = False
+    color_priority: str = ",".join(P3_COLOR_RULES)
+    orientation_1_color: str = P3_EXTRA_COLORS["p3_orientation_1"]
+    orientation_2_color: str = P3_EXTRA_COLORS["p3_orientation_2"]
+    orientation_3_color: str = P3_EXTRA_COLORS["p3_orientation_3"]
+    orientation_4_color: str = P3_EXTRA_COLORS["p3_orientation_4"]
+    orientation_5_color: str = P3_EXTRA_COLORS["p3_orientation_5"]
+    vertex_3_color: str = P3_EXTRA_COLORS["p3_vertex_3"]
+    vertex_4_color: str = P3_EXTRA_COLORS["p3_vertex_4"]
+    vertex_5_color: str = P3_EXTRA_COLORS["p3_vertex_5"]
+    vertex_6_color: str = P3_EXTRA_COLORS["p3_vertex_6"]
+    vertex_7_color: str = P3_EXTRA_COLORS["p3_vertex_7"]
+
+    @field_validator("color_priority")
+    @classmethod
+    def _validate_color_priority(cls, value: str) -> str:
+        priority = tuple(part.strip() for part in value.split(","))
+        validate_color_priority(priority)
+        return ",".join(priority)
+
+
+class P2Options(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kite_color: str = "#003366"
+    dart_color: str = "#FFCC00"
+
+
+class P1Options(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    pentagon_a_color: str = "#003366"
+    pentagon_b_color: str = "#336699"
+    pentagon_c_color: str = "#6699CC"
+    star_color: str = "#CC3333"
+    boat_color: str = "#FFCC00"
+    diamond_color: str = "#FF9900"
+
+
+class ParquetryPreset(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    layout: LayoutOptions = Field(default_factory=LayoutOptions)
+    output: OutputOptions = Field(default_factory=OutputOptions)
+    p1: P1Options = Field(default_factory=P1Options)
+    p2: P2Options = Field(default_factory=P2Options)
+    p3: P3Options = Field(default_factory=P3Options)
+
+
+class ParquetrySettings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="PARQUETRY_",
+        env_nested_delimiter="__",
+        case_sensitive=False,
+        extra="forbid",
+    )
+
+    layout: LayoutOptions = Field(default_factory=LayoutOptions)
+    output: OutputOptions = Field(default_factory=OutputOptions)
+    p1: P1Options = Field(default_factory=P1Options)
+    p2: P2Options = Field(default_factory=P2Options)
+    p3: P3Options = Field(default_factory=P3Options)
+
+
 def parse_border(value: str) -> BorderBand:
     """Parse 'thickness:hex_color' (e.g. '25.4:#003300' or '0.5:#FF6600')."""
     if ":" not in value:
@@ -31,12 +153,6 @@ def parse_border(value: str) -> BorderBand:
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"Invalid border thickness: {thick_str!r}") from exc
     return BorderBand(thickness=thickness, color=color_str)
-
-
-def _parse_opt_float(val: str | None) -> float | None:
-    if val is None or val.strip() == "":
-        return None
-    return float(val.strip())
 
 
 def resolve_filename_prefix(
@@ -91,124 +207,188 @@ def resolve_output_prefix(template: str, values: dict[str, Any], spec: LayoutSpe
     return prefix
 
 
+def _set_path(target: dict[str, Any], path: tuple[str, ...], value: Any) -> None:
+    current = target
+    for key in path[:-1]:
+        existing = current.get(key)
+        if not isinstance(existing, dict):
+            existing = {}
+            current[key] = existing
+        current = existing
+    current[path[-1]] = value
+
+
+def _deep_merge(base: dict[str, Any], overrides: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for key, value in overrides.items():
+        existing = merged.get(key)
+        if isinstance(existing, dict) and isinstance(value, dict):
+            merged[key] = _deep_merge(existing, value)
+        else:
+            merged[key] = value
+    return merged
+
+
+def _flatten_settings(settings: ParquetrySettings | ParquetryPreset) -> dict[str, Any]:
+    layout = settings.layout
+    p1 = settings.p1
+    p2 = settings.p2
+    p3 = settings.p3
+    output = settings.output
+    return {
+        "tiling_family": layout.tiling_family,
+        "edge_profile": layout.edge_profile,
+        "parabolic_intensity": layout.parabolic_intensity,
+        "parabolic_apex": layout.parabolic_apex,
+        "shape": layout.shape,
+        "width": layout.width,
+        "height": layout.height,
+        "units": layout.units,
+        "borders": [BorderBand(thickness=entry.thickness, color=entry.color) for entry in layout.borders],
+        "bleed": layout.bleed,
+        "ngen": layout.ngen,
+        "min_tile_edge": layout.min_tile_edge,
+        "seed": layout.seed,
+        "rotate": layout.rotate,
+        "p3_sun_highlight": p3.sun_highlight,
+        "p3_orientation_highlight": p3.orientation_highlight,
+        "p3_vertex_highlight": p3.vertex_highlight,
+        "p3_color_priority": p3.color_priority,
+        "thick_color": p3.thick_color,
+        "thin_color": p3.thin_color,
+        "sun_white_color": p3.sun_white_color,
+        "sun_black_color": p3.sun_black_color,
+        "orientation_1_color": p3.orientation_1_color,
+        "orientation_2_color": p3.orientation_2_color,
+        "orientation_3_color": p3.orientation_3_color,
+        "orientation_4_color": p3.orientation_4_color,
+        "orientation_5_color": p3.orientation_5_color,
+        "vertex_3_color": p3.vertex_3_color,
+        "vertex_4_color": p3.vertex_4_color,
+        "vertex_5_color": p3.vertex_5_color,
+        "vertex_6_color": p3.vertex_6_color,
+        "vertex_7_color": p3.vertex_7_color,
+        "kite_color": p2.kite_color,
+        "dart_color": p2.dart_color,
+        "pentagon_a_color": p1.pentagon_a_color,
+        "pentagon_b_color": p1.pentagon_b_color,
+        "pentagon_c_color": p1.pentagon_c_color,
+        "star_color": p1.star_color,
+        "boat_color": p1.boat_color,
+        "diamond_color": p1.diamond_color,
+        "out_dir": output.out_dir,
+        "prefix": output.prefix,
+    }
+
+
+def _load_preset_data(preset_path: Path | None) -> dict[str, Any]:
+    if preset_path is None:
+        return {}
+    if not preset_path.exists():
+        raise FileNotFoundError(f"Preset file not found: {preset_path}")
+    try:
+        with preset_path.open("rb") as file:
+            parsed = tomllib.load(file)
+    except tomllib.TOMLDecodeError as exc:
+        raise ValueError(f"Invalid TOML preset in {preset_path.name}: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Invalid TOML preset in {preset_path.name}: expected a table at the root")
+    return parsed
+
+
 def load_cfg(cfg_path: Path | None) -> dict[str, Any]:
-    """Load settings from a .cfg file into a flat dictionary."""
-    settings: dict[str, Any] = {}
-    if cfg_path is None:
-        default_cfg = Path("parquetry.cfg")
-        if not default_cfg.exists():
-            return settings
-        cfg_path = default_cfg
-    elif not cfg_path.exists():
-        raise FileNotFoundError(f"Config file not found: {cfg_path}")
+    parsed = _load_preset_data(cfg_path)
+    if not parsed:
+        return {}
+    try:
+        preset = ParquetryPreset.model_validate(parsed)
+    except ValidationError as exc:
+        raise ValueError(f"Invalid preset values in {cfg_path.name}: {exc}") from exc
+    return _flatten_settings(preset)
 
-    cp = configparser.ConfigParser()
-    cp.read(cfg_path, encoding="utf-8")
 
-    if cp.has_section("layout"):
-        sec = cp["layout"]
-        for removed in ("tile_edge", "scale_with_shape", "shape_edge_divisor"):
-            if removed in sec and sec[removed].strip():
-                raise ValueError(f"{removed} is no longer supported; use ngen and min_tile_edge")
-        if "shape" in sec and sec["shape"].strip():
-            settings["shape"] = sec["shape"].strip()
-        if "width" in sec and sec["width"].strip():
-            settings["width"] = float(sec["width"])
-        if "height" in sec:
-            settings["height"] = _parse_opt_float(sec["height"])
-        if "units" in sec and sec["units"].strip():
-            settings["units"] = sec["units"].strip()
-        if "bleed" in sec and sec["bleed"].strip():
-            settings["bleed"] = float(sec["bleed"])
-        if "ngen" in sec and sec["ngen"].strip():
-            settings["ngen"] = int(sec["ngen"])
-        if "min_tile_edge" in sec:
-            settings["min_tile_edge"] = _parse_opt_float(sec["min_tile_edge"])
-        if "seed" in sec and sec["seed"].strip():
-            settings["seed"] = sec["seed"].strip()
-        if "rotate" in sec and sec["rotate"].strip():
-            settings["rotate"] = float(sec["rotate"])
-        if "tiling_family" in sec and sec["tiling_family"].strip():
-            settings["tiling_family"] = sec["tiling_family"].strip().upper()
-        if "edge_profile" in sec and sec["edge_profile"].strip():
-            settings["edge_profile"] = sec["edge_profile"].strip().lower()
-        if "parabolic_intensity" in sec and sec["parabolic_intensity"].strip():
-            settings["parabolic_intensity"] = float(sec["parabolic_intensity"])
-        if "parabolic_apex" in sec and sec["parabolic_apex"].strip():
-            settings["parabolic_apex"] = float(sec["parabolic_apex"])
+def _build_cli_overrides(args: argparse.Namespace) -> dict[str, Any]:
+    overrides: dict[str, Any] = {}
+    path_map: dict[str, tuple[str, ...]] = {
+        "tiling_family": ("layout", "tiling_family"),
+        "shape": ("layout", "shape"),
+        "width": ("layout", "width"),
+        "height": ("layout", "height"),
+        "units": ("layout", "units"),
+        "bleed": ("layout", "bleed"),
+        "ngen": ("layout", "ngen"),
+        "min_tile_edge": ("layout", "min_tile_edge"),
+        "seed": ("layout", "seed"),
+        "rotate": ("layout", "rotate"),
+        "parabolic_intensity": ("layout", "parabolic_intensity"),
+        "parabolic_apex": ("layout", "parabolic_apex"),
+        "thick_color": ("p3", "thick_color"),
+        "thin_color": ("p3", "thin_color"),
+        "p3_sun_highlight": ("p3", "sun_highlight"),
+        "sun_white_color": ("p3", "sun_white_color"),
+        "sun_black_color": ("p3", "sun_black_color"),
+        "p3_orientation_highlight": ("p3", "orientation_highlight"),
+        "p3_vertex_highlight": ("p3", "vertex_highlight"),
+        "p3_color_priority": ("p3", "color_priority"),
+        "orientation_1_color": ("p3", "orientation_1_color"),
+        "orientation_2_color": ("p3", "orientation_2_color"),
+        "orientation_3_color": ("p3", "orientation_3_color"),
+        "orientation_4_color": ("p3", "orientation_4_color"),
+        "orientation_5_color": ("p3", "orientation_5_color"),
+        "vertex_3_color": ("p3", "vertex_3_color"),
+        "vertex_4_color": ("p3", "vertex_4_color"),
+        "vertex_5_color": ("p3", "vertex_5_color"),
+        "vertex_6_color": ("p3", "vertex_6_color"),
+        "vertex_7_color": ("p3", "vertex_7_color"),
+        "kite_color": ("p2", "kite_color"),
+        "dart_color": ("p2", "dart_color"),
+        "pentagon_a_color": ("p1", "pentagon_a_color"),
+        "pentagon_b_color": ("p1", "pentagon_b_color"),
+        "pentagon_c_color": ("p1", "pentagon_c_color"),
+        "star_color": ("p1", "star_color"),
+        "boat_color": ("p1", "boat_color"),
+        "diamond_color": ("p1", "diamond_color"),
+        "out_dir": ("output", "out_dir"),
+        "prefix": ("output", "prefix"),
+    }
+    for key, value in vars(args).items():
+        if key in path_map:
+            _set_path(overrides, path_map[key], value)
+    if args.no_borders:
+        _set_path(overrides, ("layout", "borders"), [])
+    elif hasattr(args, "border"):
+        _set_path(
+            overrides,
+            ("layout", "borders"),
+            [{"thickness": border.thickness, "color": border.color} for border in args.border],
+        )
+    if args.edge_profile is not None:
+        _set_path(overrides, ("layout", "edge_profile"), args.edge_profile)
+    elif args.p3_parabolic or args.p1_profiled is not None:
+        _set_path(overrides, ("layout", "edge_profile"), "straight")
+    return overrides
 
-    if cp.has_section("borders"):
-        sec = cp["borders"]
-        cfg_borders: list[BorderBand] = []
-        for key in ("border_1", "border_2", "border_3"):
-            if key in sec and sec[key].strip():
-                cfg_borders.append(parse_border(sec[key].strip()))
-        settings["borders"] = cfg_borders
 
-    if cp.has_section("p3"):
-        sec = cp["p3"]
-        if "sun_highlight" in sec and sec["sun_highlight"].strip():
-            settings["p3_sun_highlight"] = sec.getboolean("sun_highlight")
-        if "thick_color" in sec and sec["thick_color"].strip():
-            settings["thick_color"] = sec["thick_color"].strip()
-        if "thin_color" in sec and sec["thin_color"].strip():
-            settings["thin_color"] = sec["thin_color"].strip()
-        if "sun_white_color" in sec and sec["sun_white_color"].strip():
-            settings["sun_white_color"] = sec["sun_white_color"].strip()
-        if "sun_black_color" in sec and sec["sun_black_color"].strip():
-            settings["sun_black_color"] = sec["sun_black_color"].strip()
-        for rule in ("orientation", "vertex"):
-            key = f"{rule}_highlight"
-            if key in sec and sec[key].strip():
-                settings[f"p3_{key}"] = sec.getboolean(key)
-        if "color_priority" in sec:
-            settings["p3_color_priority"] = sec["color_priority"].strip()
-        for tile_key in P3_EXTRA_COLORS:
-            key = f"{tile_key.removeprefix('p3_')}_color"
-            if key in sec and sec[key].strip():
-                settings[key] = sec[key].strip()
-
-    if cp.has_section("p2"):
-        sec = cp["p2"]
-        if "kite_color" in sec and sec["kite_color"].strip():
-            settings["kite_color"] = sec["kite_color"].strip()
-        if "dart_color" in sec and sec["dart_color"].strip():
-            settings["dart_color"] = sec["dart_color"].strip()
-
-    if cp.has_section("p1"):
-        sec = cp["p1"]
-        if "segment_length" in sec and sec["segment_length"].strip():
-            raise ValueError("P1 segment_length is no longer supported; use ngen and min_tile_edge")
-        for key in (
-            "pentagon_a_color",
-            "pentagon_b_color",
-            "pentagon_c_color",
-            "star_color",
-            "boat_color",
-            "diamond_color",
-        ):
-            if key in sec and sec[key].strip():
-                settings[key] = sec[key].strip()
-
-    if cp.has_section("output"):
-        sec = cp["output"]
-        if "out_dir" in sec and sec["out_dir"].strip():
-            settings["out_dir"] = Path(sec["out_dir"].strip())
-        if "prefix" in sec and sec["prefix"].strip():
-            settings["prefix"] = sec["prefix"].strip()
-
-    return settings
+def _resolve_settings(args: argparse.Namespace) -> dict[str, Any]:
+    preset_data = _load_preset_data(args.preset)
+    merged = _deep_merge(preset_data, _build_cli_overrides(args))
+    try:
+        resolved = ParquetrySettings.model_validate(merged)
+    except ValidationError as exc:
+        source = args.preset.name if args.preset is not None else "settings"
+        raise ValueError(f"Invalid preset values in {source}: {exc}") from exc
+    return _flatten_settings(resolved)
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Generate Penrose parquetry veneer SVGs using .cfg defaults and CLI overrides."
+        description="Generate Penrose parquetry veneer SVGs using typed defaults and explicit TOML presets."
     )
     parser.add_argument(
-        "--config",
+        "--preset",
         type=Path,
         default=None,
-        help="Path to .cfg file (defaults to ./parquetry.cfg if present)",
+        help="Path to a TOML preset (.cfg extension supported)",
     )
     parser.add_argument(
         "--tiling-family",
@@ -304,11 +484,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Edge profile for any tiling family (default: straight)",
     )
     parser.add_argument(
-        "--parabolic-intensity", type=float, default=argparse.SUPPRESS,
+        "--parabolic-intensity",
+        type=float,
+        default=argparse.SUPPRESS,
         help="Signed parabolic edge depth as a percentage of the default (-225 to 225; 0 is straight)",
     )
     parser.add_argument(
-        "--parabolic-apex", type=float, default=argparse.SUPPRESS,
+        "--parabolic-apex",
+        type=float,
+        default=argparse.SUPPRESS,
         help="Parabolic apex position as a percentage of the edge (25-75)",
     )
     parser.add_argument(
@@ -345,6 +529,58 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="Web-safe hex color for one P3 sun class (black-vertex suns)",
     )
+    for rule in ("orientation", "vertex"):
+        highlight = parser.add_mutually_exclusive_group()
+        highlight.add_argument(
+            f"--p3-{rule}-highlight",
+            action="store_true",
+            default=argparse.SUPPRESS,
+            dest=f"p3_{rule}_highlight",
+            help=f"Enable P3 {rule} color rule",
+        )
+        highlight.add_argument(
+            f"--no-p3-{rule}-highlight",
+            action="store_false",
+            default=argparse.SUPPRESS,
+            dest=f"p3_{rule}_highlight",
+            help=f"Disable P3 {rule} color rule",
+        )
+    parser.add_argument(
+        "--p3-color-priority",
+        default=argparse.SUPPRESS,
+        help="Comma-separated P3 color rule order using sun,orientation,vertex",
+    )
+    for key in ("orientation_1", "orientation_2", "orientation_3", "orientation_4", "orientation_5", "vertex_3", "vertex_4", "vertex_5", "vertex_6", "vertex_7"):
+        parser.add_argument(
+            f"--{key.replace('_', '-')}-color",
+            default=argparse.SUPPRESS,
+            dest=f"{key}_color",
+            help=f"Web-safe hex color for P3 {key.replace('_', ' ')}",
+        )
+    parser.add_argument(
+        "--kite-color",
+        default=argparse.SUPPRESS,
+        help="Web-safe hex color for P2 kites",
+    )
+    parser.add_argument(
+        "--dart-color",
+        default=argparse.SUPPRESS,
+        help="Web-safe hex color for P2 darts",
+    )
+    for key, label in (
+        ("pentagon_a", "P1 pentagon A"),
+        ("pentagon_b", "P1 pentagon B"),
+        ("pentagon_c", "P1 pentagon C"),
+        ("star", "P1 stars"),
+        ("boat", "P1 boats"),
+        ("diamond", "P1 diamonds"),
+    ):
+        parser.add_argument(
+            f"--{key.replace('_', '-')}-color",
+            default=argparse.SUPPRESS,
+            dest=f"{key}_color",
+            help=f"Web-safe hex color for {label}",
+        )
     parser.add_argument(
         "--out-dir",
         type=Path,
@@ -360,45 +596,9 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def default_settings() -> dict[str, Any]:
-    return {
-        "tiling_family": "P3",
-        "edge_profile": "straight",
-        "parabolic_intensity": 100.0,
-        "parabolic_apex": 30.0,
-        "shape": "rectangle",
-        "width": 406.4,
-        "height": None,
-        "units": "mm",
-        "borders": None,
-        "bleed": None,
-        "ngen": 5,
-        "min_tile_edge": None,
-        "seed": "star",
-        "rotate": 0.0,
-        # P3 colors
-        "p3_sun_highlight": False,
-        "p3_orientation_highlight": False,
-        "p3_vertex_highlight": False,
-        "p3_color_priority": ",".join(P3_COLOR_RULES),
-        "thick_color": "#003366",
-        "thin_color": "#FFFF00",
-        "sun_white_color": "#FFCC00",
-        "sun_black_color": "#CC3333",
-        **{f"{key.removeprefix('p3_')}_color": color for key, color in P3_EXTRA_COLORS.items()},
-        # P2 colors
-        "kite_color": "#003366",
-        "dart_color": "#FFCC00",
-        # P1 colors
-        "pentagon_a_color": "#003366",
-        "pentagon_b_color": "#336699",
-        "pentagon_c_color": "#6699CC",
-        "star_color": "#CC3333",
-        "boat_color": "#FFCC00",
-        "diamond_color": "#FF9900",
-        # Output
-        "out_dir": Path("images"),
-        "prefix": None,
-    }
+    return _flatten_settings(ParquetryPreset())
+
+
 def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
     priority = tuple(part.strip() for part in merged["p3_color_priority"].split(","))
     validate_color_priority(priority)
@@ -417,12 +617,7 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
         if merged["bleed"] is not None
         else (10.0 if units == "mm" else 0.375)
     )
-
-    if merged["borders"] is not None:
-        borders = list(merged["borders"])
-    else:
-        borders = [BorderBand(25.4 if units == "mm" else 1.0, "#003300")]
-
+    borders = list(merged["borders"])
     return LayoutSpec(
         shape_kind=merged["shape"],
         width=width,
@@ -431,7 +626,7 @@ def layout_spec_from_settings(merged: dict[str, Any]) -> LayoutSpec:
         units=units,
         bleed_margin=bleed,
         ngen=int(merged["ngen"]),
-        min_tile_edge=_parse_opt_float(str(merged["min_tile_edge"])) if merged["min_tile_edge"] is not None else None,
+        min_tile_edge=float(merged["min_tile_edge"]) if merged["min_tile_edge"] is not None else None,
         seed_kind=merged["seed"],
         rotation_deg=float(merged["rotate"]),
         tiling_family=merged["tiling_family"],
@@ -465,23 +660,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        cfg = load_cfg(getattr(args, "config", None))
-    except ValueError as exc:
-        parser.error(str(exc))
-
-    merged = default_settings()
-    merged.update(cfg)
-    for key, val in vars(args).items():
-        if key not in ("config", "no_borders", "p3_parabolic", "p1_profiled", "edge_profile"):
-            merged["borders" if key == "border" else key] = val
-    if args.no_borders:
-        merged["borders"] = []
-    if args.edge_profile is not None:
-        merged["edge_profile"] = args.edge_profile
-    elif args.p3_parabolic or args.p1_profiled is not None:
-        merged["edge_profile"] = "straight"
-    out_dir = Path(merged["out_dir"])
-    try:
+        merged = _resolve_settings(args)
         spec = layout_spec_from_settings(merged)
         spec.p3_parabolic = args.p3_parabolic
         spec.p1_profiled = args.p1_profiled is not None
@@ -493,9 +672,10 @@ def main() -> None:
             spec,
         )
         result = build_layout(spec)
-    except ValueError as exc:
+    except (ValueError, ValidationError, FileNotFoundError) as exc:
         parser.error(str(exc))
 
+    out_dir = Path(merged["out_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
     borders_path = out_dir / f"{prefix}_borders.svg"
@@ -520,6 +700,7 @@ def main() -> None:
         f"Tiles: {len(result.tiles)} total "
         f"(full interior: {result.interior_count}, overlap/trim zone: {result.overlap_count})"
     )
+
 
 if __name__ == "__main__":
     main()

@@ -303,12 +303,20 @@ for (const [selector, source] of [["#reset-loaded", () => loaded], ["#reset-defa
   });
 }
 
-document.querySelector("#save-config").addEventListener("click", async () => {
-  if (!confirm("Save these settings to the configuration file?")) return;
+document.querySelector("#export-preset").addEventListener("click", async () => {
   try {
-    saveStatus.textContent = "Saving settings…";
-    const result = await request("/api/save-config", collect());
-    saveStatus.textContent = result.message;
+    saveStatus.textContent = "Preparing preset download…";
+    const result = await request("/api/export-preset", collect());
+    const blob = new Blob([result.content], {type: "text/plain;charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = result.filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    saveStatus.textContent = "Preset downloaded.";
   } catch (error) { saveStatus.textContent = error.message; }
 });
 saveSvg.addEventListener("click", async () => {

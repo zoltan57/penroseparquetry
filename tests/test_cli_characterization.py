@@ -19,13 +19,15 @@ class CliCharacterizationTests(unittest.TestCase):
         ))
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
-            (directory / "parquetry.cfg").write_text(
-                "[layout]\nedge_profile = parabolic\nparabolic_intensity = 50\n",
+            preset = directory / "parquetry.cfg"
+            preset.write_text(
+                "[layout]\nedge_profile = \"parabolic\"\nparabolic_intensity = 50\n",
                 encoding="utf-8",
             )
             args = [
                 executable, "--shape", "rectangle", "--width", "90", "--height", "80",
                 "--no-borders", "--min-edge", "25", "--ngen", "3", "--out-dir", str(directory),
+                "--preset", str(preset),
             ]
             for prefix, options in (("shallow", []), ("deep", ["--parabolic-intensity", "-100"])):
                 result = subprocess.run(
@@ -50,11 +52,11 @@ class CliCharacterizationTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_directory:
             directory = Path(temporary_directory)
             config = directory / "parquetry.cfg"
-            config.write_text("[layout]\nedge_profile = puzzle\n", encoding="utf-8")
+            config.write_text("[layout]\nedge_profile = \"puzzle\"\n", encoding="utf-8")
             args = [
                 executable, "--shape", "rectangle", "--width", "90", "--height", "80",
                 "--no-borders", "--min-edge", "25", "--ngen", "3",
-                "--out-dir", str(directory), "--prefix", "example",
+                "--out-dir", str(directory), "--prefix", "example", "--preset", str(config),
             ]
             for options, suffix in (
                 ([], "_profiled_puzzle"),
@@ -67,7 +69,7 @@ class CliCharacterizationTests(unittest.TestCase):
                     )
                     self.assertEqual(result.returncode, 0, result.stderr)
                     self.assertTrue((directory / f"example{suffix}_tiles_bleed.svg").exists())
-            config.write_text("[layout]\nedge_profile = unknown\n", encoding="utf-8")
+            config.write_text("[layout]\nedge_profile = \"unknown\"\n", encoding="utf-8")
             result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("Edge profile must be", result.stderr)
@@ -263,9 +265,10 @@ class CliCharacterizationTests(unittest.TestCase):
             directory = Path(temporary_directory)
             config = directory / "layout.cfg"
             config.write_text(
-                "[layout]\nshape = rectangle\nwidth = 90\nheight = 100\n"
-                "units = mm\ntiling_family = P3\nmin_tile_edge = 25\n"
-                "[borders]\nborder_1 = 5:#003300\n[output]\nprefix = configured\n",
+                "[layout]\nshape = \"rectangle\"\nwidth = 90\nheight = 100\n"
+                "units = \"mm\"\ntiling_family = \"P3\"\nmin_tile_edge = 25\n"
+                "borders = [{ thickness = 5, color = \"#003300\" }]\n"
+                "[output]\nprefix = \"configured\"\n",
                 encoding="utf-8",
             )
             result = subprocess.run(
@@ -273,7 +276,7 @@ class CliCharacterizationTests(unittest.TestCase):
                     str(Path(sysconfig.get_path("scripts")) / (
                         "penroseparquetry.exe" if sys.platform == "win32" else "penroseparquetry"
                     )),
-                    "--config",
+                    "--preset",
                     str(config),
                     "--width",
                     "120",
@@ -359,10 +362,10 @@ class CliCharacterizationTests(unittest.TestCase):
             self.assertTrue((directory / "oval120_tiles_bleed.svg").exists())
 
             config = directory / "prefix.cfg"
-            config.write_text("[output]\nprefix = configured\n", encoding="utf-8")
+            config.write_text("[output]\nprefix = \"configured\"\n", encoding="utf-8")
             result = subprocess.run(
                 [
-                    executable, "--config", str(config), "--tiling-family", "P1",
+                    executable, "--preset", str(config), "--tiling-family", "P1",
                     "--shape", "oval", "--width", "120.1234567", "--height", "80",
                     "--no-borders", "--min-edge", "25", "--ngen", "2",
                     "--out-dir", str(directory),
@@ -371,10 +374,10 @@ class CliCharacterizationTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((directory / "configured_tiles_bleed.svg").exists())
-            config.write_text("[output]\nprefix =\n", encoding="utf-8")
+            config.write_text("[output]\nout_dir = \"images\"\n", encoding="utf-8")
             result = subprocess.run(
                 [
-                    executable, "--config", str(config), "--tiling-family", "P1",
+                    executable, "--preset", str(config), "--tiling-family", "P1",
                     "--shape", "oval", "--width", "120.1234567", "--height", "80",
                     "--no-borders", "--min-edge", "25", "--ngen", "2",
                     "--out-dir", str(directory),
@@ -392,12 +395,12 @@ class CliCharacterizationTests(unittest.TestCase):
             directory = Path(temporary_directory)
             config = directory / "p2.cfg"
             config.write_text(
-                "[p2]\nkite_color = #330066\ndart_color = #FF6600\n",
+                "[p2]\nkite_color = \"#330066\"\ndart_color = \"#FF6600\"\n",
                 encoding="utf-8",
             )
             result = subprocess.run(
                 [
-                    executable, "--config", str(config), "--tiling-family", "P2", "--shape", "oval",
+                    executable, "--preset", str(config), "--tiling-family", "P2", "--shape", "oval",
                     "--width", "120", "--height", "80", "--no-borders",
                     "--min-edge", "10", "--ngen", "4", "--seed", "sun",
                     "--rotate", "23", "--out-dir", str(directory),
@@ -421,13 +424,13 @@ class CliCharacterizationTests(unittest.TestCase):
             directory = Path(temporary_directory)
             config = directory / "macros.cfg"
             config.write_text(
-                "[layout]\ntiling_family = P1\nshape = rectangle\nwidth = 80\n"
-                "height =\nngen = 20\nseed = sun\n"
-                "[output]\nprefix = [tiling_family]x[ngen]_[shape][width]x[height]_[seed]_[units]\n",
+                "[layout]\ntiling_family = \"P1\"\nshape = \"rectangle\"\nwidth = 80\n"
+                "ngen = 20\nseed = \"sun\"\n"
+                "[output]\nprefix = \"[tiling_family]x[ngen]_[shape][width]x[height]_[seed]_[units]\"\n",
                 encoding="utf-8",
             )
             args = [
-                executable, "--config", str(config), "--width", "120",
+                executable, "--preset", str(config), "--width", "120",
                 "--no-borders", "--out-dir", str(directory),
             ]
             result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
@@ -468,13 +471,13 @@ class CliCharacterizationTests(unittest.TestCase):
             directory = Path(temporary_directory)
             config = directory / "macros.cfg"
             config.write_text(
-                "[layout]\ntiling_family = P2\nwidth = 100\n"
-                "[borders]\nborder_1 = 5:#003300\n"
-                "[p2]\nkite_color = #330066\n"
-                "[output]\nprefix = [border_1]_[kite_color]_[min_tile_edge]_[bleed]\n",
+                "[layout]\ntiling_family = \"P2\"\nwidth = 100\n"
+                "borders = [{ thickness = 5, color = \"#003300\" }]\n"
+                "[p2]\nkite_color = \"#330066\"\n"
+                "[output]\nprefix = \"[border_1]_[kite_color]_[min_tile_edge]_[bleed]\"\n",
                 encoding="utf-8",
             )
-            args = [executable, "--config", str(config), "--out-dir", str(directory)]
+            args = [executable, "--preset", str(config), "--out-dir", str(directory)]
             result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertTrue((directory / "5_#003300_#330066_25_10_tiles_bleed.svg").exists())
@@ -530,7 +533,7 @@ class CliCharacterizationTests(unittest.TestCase):
                             f"[layout]\nbleed = {value if source == 'config' else 0}\n",
                             encoding="utf-8",
                         )
-                        args = [executable, "--config", str(config), "--out-dir", str(directory / "output")]
+                        args = [executable, "--preset", str(config), "--out-dir", str(directory / "output")]
                         if source == "cli":
                             args.append(f"--bleed={value}")
                         result = subprocess.run(
@@ -556,11 +559,12 @@ class CliCharacterizationTests(unittest.TestCase):
                 config = directory / "old.cfg"
                 config.write_text(f"{setting}\n", encoding="utf-8")
                 result = subprocess.run(
-                    [executable, "--config", str(config)],
+                    [executable, "--preset", str(config)],
                     cwd=directory, capture_output=True, text=True, timeout=60,
                 )
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("min_tile_edge", result.stderr)
+                key = setting.splitlines()[-1].split("=", 1)[0].strip()
+                self.assertIn(key, result.stderr)
                 self.assertNotIn("Traceback", result.stderr)
             result = subprocess.run(
                 [executable, "--tile-edge", "25"],
