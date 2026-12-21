@@ -6,24 +6,13 @@ from typing import Literal
 from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
+from .colors import DEFAULT_TILE_COLORS, P3_EXTRA_COLORS
 from .edge_profiles import ProfileKind, validate_parabolic_apex, validate_parabolic_intensity
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
 from .p3_tiling import P3_COLOR_RULES, generate_p3
 
 WEBSafe_LEVELS = (0x00, 0x33, 0x66, 0x99, 0xCC, 0xFF)
-P3_EXTRA_COLORS = {
-    "p3_orientation_1": "#339999",
-    "p3_orientation_2": "#FFCC66",
-    "p3_orientation_3": "#FF9966",
-    "p3_orientation_4": "#CC3333",
-    "p3_orientation_5": "#996699",
-    "p3_vertex_3": "#99CCFF",
-    "p3_vertex_4": "#3399CC",
-    "p3_vertex_5": "#FFCC00",
-    "p3_vertex_6": "#FF9900",
-    "p3_vertex_7": "#CC3333",
-}
 
 
 def snap_websafe(hex_color: str) -> str:
@@ -62,26 +51,7 @@ class LayoutSpec:
     seed_kind: Literal["star", "sun"] = "star"
     rotation_deg: float = 0.0
     tiling_family: Literal["P3", "P2", "P1"] = "P3"
-    tile_colors: dict[str, str] = dc_field(
-        default_factory=lambda: {
-            # P3 rhombs
-            "p3_thick": "#003366",
-            "p3_thin": "#FFFF00",
-            "p3_thick_sun_white": "#FFCC00",
-            "p3_thick_sun_black": "#CC3333",
-            **P3_EXTRA_COLORS,
-            # P2 kites & darts
-            "p2_kite": "#003366",
-            "p2_dart": "#FFCC00",
-            # P1 pentagons, stars, boats, diamonds
-            "pentagon_a": "#003366",
-            "pentagon_b": "#336699",
-            "pentagon_c": "#6699CC",
-            "star": "#CC3333",
-            "boat": "#FFCC00",
-            "diamond": "#FF9900",
-        }
-    )
+    tile_colors: dict[str, str] = dc_field(default_factory=lambda: dict(DEFAULT_TILE_COLORS))
     p3_parabolic: bool = False
     p3_sun_highlight: bool = False
     p1_profiled: bool = False

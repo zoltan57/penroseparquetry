@@ -19,4 +19,4 @@ This directory is the active project documentation baseline for `penroseparquetr
   - borders
   - tiles + bleed
   - combined preview
-- Local browser dashboard for editing settings, previewing, and saving designs.
+- Local browser dashboard for editing settings, previewing, exporting presets, and saving designs.

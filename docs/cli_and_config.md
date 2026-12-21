@@ -126,7 +126,7 @@ parabolic intensity, positive P1 labels protrude and negative labels indent.
 Matching edges have the same
 shared boundary. Profiles scale with each edge's chord, including P2's unequal
 side lengths. The reported edge is the original straight chord, not the longer
-profiled edge. For parabolic edges, `--parabolic-intensity 125`, config
+profiled edge. For parabolic edges, `--parabolic-intensity 125`, preset
 `[layout] parabolic_intensity = 125`, or the dashboard slider changes depth to
 125% of the original. The supported range is -225 to 225%, with 0% at the
 slider midpoint producing straight edges. Negative values reverse the curves;
@@ -136,7 +136,7 @@ retained when another style is selected. Different intensities using the same
 prefix overwrite the same filenames. The legacy `--p3-parabolic` prototype is
 unchanged and does not use this setting.
 
-Set `--parabolic-apex 50`, config `[layout] parabolic_apex = 50`, or the
+Set `--parabolic-apex 50`, preset `[layout] parabolic_apex = 50`, or the
 dashboard apex slider to center the deepest point. Values from 25 to 75 move
 it along the chord; 30 preserves the previously configured shape. The value
 is mirrored for class `1` and complementary labels so adjacent edges match.
@@ -179,7 +179,7 @@ same conservative bleed-zone disk as P1. Its coordinates are rounded to a grid
 of `1e-9` times the shorter tile edge; candidate tiles are deduplicated at
 `1e-7` of that edge. Coverage and overlap use the same area tolerances as P1,
 and generation stops with an explicit error above 20,000 tiles. Set
-`kite_color` and `dart_color` in the `[p2]` config section.
+`kite_color` and `dart_color` in the `[p2]` preset section.
 
 P3 decomposes marked triangular halves and completes them into whole thick and
 thin rhombs. Both `sun` and `star` start with five thick rhombs around the
@@ -217,7 +217,7 @@ and clipping; they are not the named P3 vertex figures.
 and `vertex` (default `sun,orientation,vertex`). The first enabled rule that
 matches a rhomb determines its color; otherwise its thick or thin base color
 is used. Orientation matches every rhomb, so it hides any lower-priority
-rule. Configurations saved from the dashboard are also read by the CLI.
+rule. Presets downloaded from the dashboard are also read by the CLI.
 P1 and P2 do not use these P3-specific rules.
 
 ### P3 parabolic-edge experiment
@@ -230,7 +230,7 @@ uv run penroseparquetry --tiling-family P3 --p3-parabolic --prefix trial
 
 This CLI-only option replaces the straight P3 rhomb edges with complementary
 quadratic profiles derived from the existing vertex colors and edge arrows.
-It rejects P1 and P2. It is not a config or dashboard setting. The reported
+It rejects P1 and P2. It is not a preset or dashboard setting. The reported
 tile edge is the length of the straight chord between its original vertices.
 
 The three filenames use the suffix `_parabolic` after the requested prefix,

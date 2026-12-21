@@ -6,13 +6,14 @@ from typing import Any
 
 import tomli_w
 
-from ..cli import (
+from ..colors import P3_EXTRA_COLORS
+from ..config import (
     ParquetryPreset,
     default_settings,
     layout_spec_from_settings,
-    load_cfg,
+    resolve_settings,
 )
-from ..layout import BorderBand, LayoutSpec, P3_EXTRA_COLORS
+from ..layout import BorderBand, LayoutSpec
 from .dashboard import DashboardState
 
 COLOR_KEYS = {
@@ -34,8 +35,7 @@ def _normalize_color(color: str) -> str:
 
 
 def settings_from_preset(path: Path | None) -> dict[str, Any]:
-    values = default_settings()
-    values.update(load_cfg(path))
+    values = resolve_settings(path)
     spec = layout_spec_from_settings(values)
     DashboardState(spec).to_layout_spec()
     return settings_from_spec(spec, values)

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from penroseparquetry.cli import load_cfg
+from penroseparquetry.config import load_preset
 from penroseparquetry.ui.server import DashboardHandler, DashboardServer
 from penroseparquetry.ui.settings import settings_from_preset
 
@@ -56,7 +56,7 @@ class DashboardServerTests(unittest.TestCase):
         self.assertEqual(status, 200, response)
         exported = self.root / "exported.cfg"
         exported.write_text(response["content"], encoding="utf-8")
-        return load_cfg(exported)
+        return load_preset(exported)
 
     def test_disconnected_client_does_not_trigger_a_second_response(self):
         for body in ("{}", "{"):

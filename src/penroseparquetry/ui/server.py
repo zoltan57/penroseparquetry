@@ -10,8 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from ..cli import (
-    default_settings, layout_spec_from_settings, resolve_filename_prefix, resolve_output_prefix,
+from ..config import (
+    default_settings,
+    layout_spec_from_settings,
+    resolve_filename_prefix,
+    resolve_output_prefix,
 )
 from ..layout import (
     render_borders_svg,
@@ -35,7 +38,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.preset = preset
         defaults = default_settings()
         self.defaults = settings_from_spec(layout_spec_from_settings(defaults), defaults)
-        self.loaded = settings_from_preset(self.preset) if self.preset is not None else self.defaults
+        self.loaded = settings_from_preset(self.preset)
         self.token = secrets.token_urlsafe(32)
         self.generation_lock = threading.Lock()
         super().__init__(("127.0.0.1", port), DashboardHandler)

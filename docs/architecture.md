@@ -4,7 +4,7 @@
 
 The CLI and local browser dashboard share the same layout pipeline:
 
-1. The CLI or dashboard reads configuration and applies user-supplied settings.
+1. The CLI or dashboard reads typed defaults plus an optional explicit preset and applies user-supplied settings.
 2. `LayoutSpec` is assembled as the typed input contract.
 3. `build_layout` generates geometry and tiled pieces.
 4. SVG renderer functions produce in-memory SVG payloads; file-writer helpers persist them as output artifacts.
@@ -16,6 +16,11 @@ The CLI and local browser dashboard share the same layout pipeline:
   - shape and border construction
   - tile generation orchestration (P1/P2/P3)
   - SVG rendering (in-memory) and SVG writing helpers
+- `src/penroseparquetry/config.py`
+  - shared typed settings, preset loading, and source resolution for CLI and dashboard
+  - conversion from validated settings to the core `LayoutSpec` input
+- `src/penroseparquetry/colors.py`
+  - canonical default tile palette shared by settings and layout defaults
 - `src/penroseparquetry/p3_tiling.py`
   - P3 marked-rhomb decomposition, rotation, and geometry checks
 - `src/penroseparquetry/p1_tiling.py`
@@ -28,10 +33,10 @@ The CLI and local browser dashboard share the same layout pipeline:
   - shared Penrose request validation, coverage checks, and patch-growth loop
   - normalized half-tile workflow used by P2 and P3
 - `src/penroseparquetry/cli.py`
-  - user-facing CLI boundary, shared defaults, and config handling
+  - argument parsing and CLI entrypoint, independent of Pydantic
 - `src/penroseparquetry/ui/`
   - local loopback HTTP boundary and browser dashboard
-  - dashboard input conversion, explicit config persistence, and SVG exports
+  - dashboard input conversion, preset export, and SVG exports
 
 The generators validate the request, create a centered seed, assess the patch,
 and refine until coverage is sufficient or the generation limit is reached.
@@ -111,7 +116,7 @@ complementary parabolic, triangular, mixed spike-and-arc, or puzzle-piece profil
 checks and tile filtering. One profile shape is selected for the whole pattern.
 It does not change the decomposition. The
 [CLI contract](cli_and_config.md#matching-edge-experiments) describes the
-shared CLI, config and dashboard option and its limitations.
+shared CLI, preset and dashboard option and its limitations.
 
 ### Responsibilities and interface
 
@@ -154,11 +159,11 @@ attribution and licensing obligations.
 The dashboard serves static assets on loopback with a per-process request token
 and checks request origin and host. It binds to an automatically chosen port by
 default. The browser debounces edits, serializes preview requests, and ignores
-obsolete responses; the server serializes geometry generation. SVG/config
+obsolete responses; the server serializes geometry generation. SVG/preset
 writes are separate explicit actions. Each preview response contains the
 combined, tiles-with-bleed, and borders SVGs, so the browser can switch views
 without regenerating. Dashboard output folders must resolve inside the working
-directory. Config saving preserves comments and unrelated sections. The CLI
+directory. Preset export never rewrites a source preset file. The CLI
 remains independently usable.
 
 Framework-neutral building blocks remain available:
