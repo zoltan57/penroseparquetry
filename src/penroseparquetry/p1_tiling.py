@@ -16,18 +16,20 @@ from .edge_profiles import PROFILE_KINDS, ProfileKind, profiled_edge as _profile
 from .edge_profiles import validate_parabolic_apex, validate_parabolic_intensity
 from .penrose_workflow import PenroseRequest, grow_patch, validated_coverage
 
-PentagonKind = Literal["pentagon_a", "pentagon_b", "pentagon_c"]
-TileKind = Literal["pentagon_a", "pentagon_b", "pentagon_c", "star", "boat", "diamond"]
+PentagonKind = Literal["p1_pentagon_a", "p1_pentagon_b", "p1_pentagon_c"]
+TileKind = Literal[
+    "p1_pentagon_a", "p1_pentagon_b", "p1_pentagon_c", "p1_star", "p1_boat", "p1_diamond"
+]
 
 PHI = (1 + math.sqrt(5)) / 2
 _TURN = cmath.exp(2j * math.pi / 5)
 _LABELS: dict[TileKind, tuple[str, ...]] = {
-    "pentagon_a": ("-0", "-0", "-0", "-0", "-0"),
-    "pentagon_b": ("-0", "-1", "+0", "-1", "-0"),
-    "pentagon_c": ("-1", "+0", "-2", "+0", "-1"),
-    "star": ("+1",) * 10,
-    "boat": ("+1", "+1", "+1", "+2", "+1", "+1", "+1"),
-    "diamond": ("+2", "+2", "+1", "+1"),
+    "p1_pentagon_a": ("-0", "-0", "-0", "-0", "-0"),
+    "p1_pentagon_b": ("-0", "-1", "+0", "-1", "-0"),
+    "p1_pentagon_c": ("-1", "+0", "-2", "+0", "-1"),
+    "p1_star": ("+1",) * 10,
+    "p1_boat": ("+1", "+1", "+1", "+2", "+1", "+1", "+1"),
+    "p1_diamond": ("+2", "+2", "+1", "+1"),
 }
 _PENTAGON = tuple(
     cmath.rect(1 / (2 * math.sin(math.pi / 5)), math.pi / 2 + i * 2 * math.pi / 5)
@@ -55,12 +57,12 @@ _BOAT = (
 
 _MAX_TILES = 20_000
 _CHILD_COUNTS = {
-    "pentagon_a": 6,
-    "pentagon_b": 7,
-    "pentagon_c": 8,
-    "star": 11,
-    "boat": 7,
-    "diamond": 3,
+    "p1_pentagon_a": 6,
+    "p1_pentagon_b": 7,
+    "p1_pentagon_c": 8,
+    "p1_star": 11,
+    "p1_boat": 7,
+    "p1_diamond": 3,
 }
 
 
@@ -88,9 +90,9 @@ def make_seed(kind: str, edge: float) -> MarkedTile:
     if not math.isfinite(edge) or edge <= 0:
         raise ValueError("P1 seed edge length must be finite and positive")
     if kind == "star":
-        return _tile("star", tuple(vertex * edge for vertex in _STAR))
+        return _tile("p1_star", tuple(vertex * edge for vertex in _STAR))
     if kind == "sun":
-        return _tile("pentagon_a", tuple(vertex * edge for vertex in _PENTAGON))
+        return _tile("p1_pentagon_a", tuple(vertex * edge for vertex in _PENTAGON))
     raise ValueError(f"Unknown P1 seed kind: {kind}")
 
 
@@ -110,11 +112,11 @@ def _validate_shape(vertices: tuple[complex, ...], prototype: tuple[complex, ...
 
 
 def _star_patch(star: tuple[complex, ...], valleys: tuple[int, ...]) -> tuple[MarkedTile, ...]:
-    children = [_tile("star", star)]
+    children = [_tile("p1_star", star)]
     for i in valleys:
         pentagon = _place_on_edge(_PENTAGON, 4, star[(i + 1) % 10], star[i])
         boat = _place_on_edge(_BOAT, 3, pentagon[3], pentagon[2])
-        children.extend((_tile("pentagon_c", pentagon), _tile("boat", boat)))
+        children.extend((_tile("p1_pentagon_c", pentagon), _tile("p1_boat", boat)))
     return tuple(children)
 
 
@@ -126,7 +128,7 @@ def decompose_pentagon(
     Vertices run counterclockwise, beginning at the vertex between the first
     and last edge labels. Child edges are shorter by a factor of phi squared.
     """
-    if kind not in ("pentagon_a", "pentagon_b", "pentagon_c"):
+    if kind not in ("p1_pentagon_a", "p1_pentagon_b", "p1_pentagon_c"):
         raise ValueError(f"Unknown P1 pentagon kind: {kind}")
     if len(vertices) != 5 or not all(
         math.isfinite(vertex.real) and math.isfinite(vertex.imag) for vertex in vertices
@@ -152,7 +154,7 @@ def decompose_pentagon(
     ]
 
     diamond_gaps: set[int] = set()
-    diamond_label = "+0" if kind != "pentagon_a" else None
+    diamond_label = "+0" if kind != "p1_pentagon_a" else None
     if diamond_label is not None:
         for i in range(5):
             start, end = outer[i][0], outer[(i + 1) % 5][0]
@@ -167,15 +169,15 @@ def decompose_pentagon(
             else:
                 raise ArithmeticError("P1 composition patch does not align with its parent")
 
-    children = [_tile("pentagon_a", inner)]
+    children = [_tile("p1_pentagon_a", inner)]
     neighbors = []
     for i in range(5):
         if i in diamond_gaps:
-            neighbor_kind, edge_index = "pentagon_c", 3
+            neighbor_kind, edge_index = "p1_pentagon_c", 3
         elif (i - 1) % 5 in diamond_gaps:
-            neighbor_kind, edge_index = "pentagon_c", 1
+            neighbor_kind, edge_index = "p1_pentagon_c", 1
         else:
-            neighbor_kind, edge_index = "pentagon_b", 2
+            neighbor_kind, edge_index = "p1_pentagon_b", 2
         neighbor = _place_on_edge(_PENTAGON, edge_index, inner[(i + 1) % 5], inner[i])
         neighbors.append(neighbor)
         children.append(_tile(neighbor_kind, neighbor))
@@ -183,7 +185,7 @@ def decompose_pentagon(
     for i in sorted(diamond_gaps):
         neighbor = neighbors[i]
         diamond = _place_on_edge(_DIAMOND, 1, neighbor[3], neighbor[2])
-        children.append(_tile("diamond", diamond))
+        children.append(_tile("p1_diamond", diamond))
     return tuple(children)
 
 
@@ -215,11 +217,11 @@ def decompose(tile: MarkedTile) -> tuple[MarkedTile, ...]:
     """Decompose one marked P1 tile, retaining child matching labels."""
     if tile.tile_type not in _LABELS or tile.edge_labels != _LABELS[tile.tile_type]:
         raise ValueError("P1 tile has invalid matching labels")
-    if tile.tile_type in ("pentagon_a", "pentagon_b", "pentagon_c"):
+    if tile.tile_type in ("p1_pentagon_a", "p1_pentagon_b", "p1_pentagon_c"):
         return decompose_pentagon(tile.tile_type, tile.vertices)
-    if tile.tile_type == "star":
+    if tile.tile_type == "p1_star":
         return decompose_star(tile.vertices)
-    if tile.tile_type == "boat":
+    if tile.tile_type == "p1_boat":
         return decompose_boat(tile.vertices)
     return decompose_diamond(tile.vertices)
 

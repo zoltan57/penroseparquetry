@@ -25,6 +25,7 @@ The CLI and local browser dashboard share the same layout pipeline:
   - P3 marked-rhomb decomposition, rotation, and geometry checks
 - `src/penroseparquetry/p1_tiling.py`
   - labelled P1 prototile composition, patch generation, and geometry checks
+  - P1 tile identifiers and layout color keys use the `p1_` prefix, like P2 and P3
 - `src/penroseparquetry/p2_tiling.py`
   - independent P2 kite-and-dart decomposition, rotation, and geometry checks
 - `src/penroseparquetry/edge_profiles.py`
@@ -172,8 +173,8 @@ Framework-neutral building blocks remain available:
   `to_layout_spec()` validates and copies them, using width as diameter and
   height for a circle while retaining the stored height in the dashboard state.
   `with_units()` returns a converted copy, including borders, bleed, and the
-  minimum edge. When the edge was implicit, conversion makes its original
-  unit-specific default explicit so the physical design does not change.
+  minimum edge so the physical design does not change. A blank dashboard
+  minimum resolves to the configured default before conversion.
 - `ui.preview.PreviewService` coordinates preview requests on one UI thread.
   Before `generate()`, edits do not schedule previews. `generate()` returns an
   immediate request; `edit(state, now)` returns a debounced request with a

@@ -207,7 +207,7 @@ class P3TilingTests(unittest.TestCase):
         code = (
             "import sys; "
             "from penroseparquetry.layout import LayoutSpec, build_layout; "
-            "build_layout(LayoutSpec(shape_kind='circle', width=100, height=100, tiling_family='P3')); "
+            "build_layout(LayoutSpec(shape_kind='circle', width=100, height=100, min_tile_edge=25, tiling_family='P3')); "
             "assert 'penroseparquetry.penrose' not in sys.modules; "
             "assert 'penroseparquetry.p3_legacy' not in sys.modules"
         )

@@ -6,7 +6,7 @@ from typing import Any
 
 import tomli_w
 
-from ..colors import P3_EXTRA_COLORS
+from ..colors import P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
 from ..config import (
     ParquetryPreset,
     default_settings,
@@ -20,10 +20,10 @@ COLOR_KEYS = {
     "thick_color": "p3_thick", "thin_color": "p3_thin",
     "sun_white_color": "p3_thick_sun_white", "sun_black_color": "p3_thick_sun_black",
     "kite_color": "p2_kite", "dart_color": "p2_dart",
-    "pentagon_a_color": "pentagon_a", "pentagon_b_color": "pentagon_b",
-    "pentagon_c_color": "pentagon_c", "star_color": "star",
-    "boat_color": "boat", "diamond_color": "diamond",
-    **{f"{key.removeprefix('p3_')}_color": key for key in P3_EXTRA_COLORS},
+    "pentagon_a_color": "p1_pentagon_a", "pentagon_b_color": "p1_pentagon_b",
+    "pentagon_c_color": "p1_pentagon_c", "star_color": "p1_star",
+    "boat_color": "p1_boat", "diamond_color": "p1_diamond",
+    **{f"{key.removeprefix('p3_')}_color": key for key in P3_ORIENTATION_AND_VERTEX_COLOR_KEYS},
 }
 
 
@@ -61,7 +61,7 @@ def settings_from_spec(spec: LayoutSpec, values: dict[str, Any]) -> dict[str, An
             {"thickness": b.thickness, "color": _normalize_color(b.color)} for b in spec.borders
         ],
         **{key: _normalize_color(spec.tile_colors[tile]) for key, tile in COLOR_KEYS.items()},
-        "out_dir": folder, "prefix": values["prefix"] or "[shape][width]",
+        "out_dir": folder, "prefix": values["prefix"] or default_settings()["prefix"],
     }
 
 
@@ -159,7 +159,7 @@ def export_preset_text(values: dict[str, Any], spec: LayoutSpec) -> str:
             "color_priority": values["p3_color_priority"],
             **{
                 f"{key.removeprefix('p3_')}_color": values[f"{key.removeprefix('p3_')}_color"]
-                for key in P3_EXTRA_COLORS
+                for key in P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
             },
         },
         "p2": {"kite_color": values["kite_color"], "dart_color": values["dart_color"]},
@@ -172,7 +172,6 @@ def export_preset_text(values: dict[str, Any], spec: LayoutSpec) -> str:
             "diamond_color": values["diamond_color"],
         },
     }
-    if spec.min_tile_edge is not None:
-        preset["layout"]["min_tile_edge"] = spec.min_tile_edge
+    preset["layout"]["min_tile_edge"] = spec.min_tile_edge
     validated = ParquetryPreset.model_validate(preset)
     return tomli_w.dumps(validated.model_dump(mode="json", exclude_none=True))

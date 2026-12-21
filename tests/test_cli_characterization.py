@@ -355,11 +355,11 @@ class CliCharacterizationTests(unittest.TestCase):
                 cwd=directory, capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            path = directory / "oval120_borders.svg"
+            path = directory / "P1_starx2_oval120x80mm_borders.svg"
             root = ElementTree.parse(path).getroot()
             self.assertEqual(root.get("width"), "140.0000mm")
             self.assertEqual(root.get("height"), "100.0000mm")
-            self.assertTrue((directory / "oval120_tiles_bleed.svg").exists())
+            self.assertTrue((directory / "P1_starx2_oval120x80mm_tiles_bleed.svg").exists())
 
             config = directory / "prefix.cfg"
             config.write_text("[output]\nprefix = \"configured\"\n", encoding="utf-8")
@@ -385,7 +385,7 @@ class CliCharacterizationTests(unittest.TestCase):
                 cwd=directory, capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((directory / "oval120.1234567_tiles_bleed.svg").exists())
+            self.assertTrue((directory / "P1_starx2_oval120.1234567x80mm_tiles_bleed.svg").exists())
 
     def test_p2_cli_exports_kites_and_darts(self):
         executable = str(Path(sysconfig.get_path("scripts")) / (
@@ -409,11 +409,11 @@ class CliCharacterizationTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("Family: P2", result.stdout)
-            root = ElementTree.parse(directory / "oval120_tiles_bleed.svg").getroot()
+            root = ElementTree.parse(directory / "P2_sunx4_oval120x80mm_tiles_bleed.svg").getroot()
             colors = {path.get("fill") for path in root.iter(f"{SVG}path")}
             self.assertTrue({"#330066", "#FF6600"}.issubset(colors))
             for suffix in ("borders", "combined_preview"):
-                root = ElementTree.parse(directory / f"oval120_{suffix}.svg").getroot()
+                root = ElementTree.parse(directory / f"P2_sunx4_oval120x80mm_{suffix}.svg").getroot()
                 self.assertEqual(root.tag, f"{SVG}svg")
 
     def test_filename_macros_use_requested_values_and_cli_overrides(self):
@@ -425,7 +425,7 @@ class CliCharacterizationTests(unittest.TestCase):
             config = directory / "macros.cfg"
             config.write_text(
                 "[layout]\ntiling_family = \"P1\"\nshape = \"rectangle\"\nwidth = 80\n"
-                "ngen = 20\nseed = \"sun\"\n"
+                "ngen = 20\nseed = \"sun\"\nmin_tile_edge = 25\n"
                 "[output]\nprefix = \"[tiling_family]x[ngen]_[shape][width]x[height]_[seed]_[units]\"\n",
                 encoding="utf-8",
             )
@@ -480,20 +480,20 @@ class CliCharacterizationTests(unittest.TestCase):
             args = [executable, "--preset", str(config), "--out-dir", str(directory)]
             result = subprocess.run(args, cwd=directory, capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((directory / "5_#003300_#330066_25_10_tiles_bleed.svg").exists())
+            self.assertTrue((directory / "5_#003300_#330066_25.4_10_tiles_bleed.svg").exists())
             result = subprocess.run(
                 [*args, "--no-borders"], cwd=directory, capture_output=True, text=True, timeout=60
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((directory / "_#330066_25_10_tiles_bleed.svg").exists())
+            self.assertTrue((directory / "_#330066_25.4_10_tiles_bleed.svg").exists())
             result = subprocess.run(
                 [*args, "--border", "7:#663300"],
                 cwd=directory, capture_output=True, text=True, timeout=60,
             )
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertTrue((directory / "7_#663300_#330066_25_10_tiles_bleed.svg").exists())
+            self.assertTrue((directory / "7_#663300_#330066_25.4_10_tiles_bleed.svg").exists())
             root = ElementTree.parse(
-                directory / "7_#663300_#330066_25_10_borders.svg"
+                directory / "7_#663300_#330066_25.4_10_borders.svg"
             ).getroot()
             border = root.find(f".//{SVG}path[@id='border_1']")
             self.assertIsNotNone(border)

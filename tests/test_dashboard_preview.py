@@ -9,10 +9,10 @@ from penroseparquetry.ui.preview import PreviewService, render_preview
 
 
 class DashboardStateTests(unittest.TestCase):
-    def test_unit_conversion_preserves_all_physical_dimensions_and_default_edge(self):
+    def test_unit_conversion_preserves_all_physical_dimensions_and_edge(self):
         state = DashboardState(LayoutSpec(
             shape_kind="rectangle", width=254, height=127, bleed_margin=12.7,
-            min_tile_edge=None, borders=[BorderBand(25.4, "#123456")],
+            min_tile_edge=25.4, borders=[BorderBand(25.4, "#123456")],
         ))
 
         inches = state.with_units("in")
@@ -21,12 +21,12 @@ class DashboardStateTests(unittest.TestCase):
         self.assertAlmostEqual(spec.height, 5)
         self.assertAlmostEqual(spec.bleed_margin, 0.5)
         self.assertAlmostEqual(spec.borders[0].thickness, 1)
-        self.assertAlmostEqual(spec.min_tile_edge, 25 / 25.4)
+        self.assertAlmostEqual(spec.min_tile_edge, 1)
         self.assertEqual(spec.borders[0].color, "#123456")
         restored = inches.with_units("mm").to_layout_spec()
         self.assertAlmostEqual(restored.width, 254)
-        self.assertAlmostEqual(restored.min_tile_edge, 25)
-        self.assertIsNone(state.spec.min_tile_edge)
+        self.assertAlmostEqual(restored.min_tile_edge, 25.4)
+        self.assertEqual(state.spec.min_tile_edge, 25.4)
 
         original_layout = build_layout(state.to_layout_spec())
         converted_layout = build_layout(spec)
@@ -51,23 +51,24 @@ class DashboardStateTests(unittest.TestCase):
             )
 
     def test_circle_uses_diameter_without_losing_stored_height(self):
-        state = DashboardState(LayoutSpec(shape_kind="circle", width=100, height=60))
+        state = DashboardState(LayoutSpec(shape_kind="circle", width=100, height=60, min_tile_edge=25))
         spec = state.to_layout_spec()
         self.assertEqual((spec.width, spec.height), (100, 100))
         self.assertEqual(state.spec.height, 60)
-        spec.tile_colors["star"] = "#000000"
-        self.assertNotEqual(state.spec.tile_colors["star"], "#000000")
+        spec.tile_colors["p1_star"] = "#000000"
+        self.assertNotEqual(state.spec.tile_colors["p1_star"], "#000000")
 
     def test_invalid_inputs_are_rejected(self):
         for overrides in (
             {"width": float("nan")}, {"height": 0}, {"bleed_margin": -1},
             {"min_tile_edge": 0}, {"ngen": -1},
             {"borders": [BorderBand(float("inf"), "#000000")]},
-            {"tile_colors": {"star": "not a color"}},
+            {"tile_colors": {"p1_star": "not a color"}},
         ):
             with self.subTest(overrides=overrides), self.assertRaises(ValueError):
                 DashboardState(LayoutSpec(
-                    shape_kind="rectangle", **({"width": 100, "height": 100} | overrides)
+                    shape_kind="rectangle",
+                    **({"width": 100, "height": 100, "min_tile_edge": 25} | overrides),
                 )).to_layout_spec()
 
 

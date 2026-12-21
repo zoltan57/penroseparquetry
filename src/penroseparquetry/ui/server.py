@@ -135,7 +135,7 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "edge": image.layout.effective_tile_edge,
                 "ngen": image.layout.effective_ngen, "units": image.spec.units,
                 "requested_edge": resolve_min_tile_edge(image.spec),
-                "edge_is_default": image.spec.min_tile_edge is None,
+                "edge_is_default": values["min_tile_edge"] is None,
                 "requested_ngen": image.spec.ngen,
             }
         if self.path == "/api/export-preset":

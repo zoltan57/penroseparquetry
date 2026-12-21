@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from .config import (
+    default_settings,
     layout_spec_from_settings,
     resolve_output_prefix,
     resolve_settings,
@@ -315,7 +316,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--prefix",
         default=argparse.SUPPRESS,
-        help="Filename prefix with optional [parameter] macros (defaults to shape and width)",
+        help="Filename prefix with optional [parameter] macros (defaults to the configured template)",
     )
     return parser
 
@@ -332,7 +333,7 @@ def main() -> None:
         spec.p1_profile_kind = args.p1_profiled or "spike"
         units = spec.units
         prefix = resolve_output_prefix(
-            str(merged["prefix"]) if merged["prefix"] is not None else "[shape][width]",
+            str(merged["prefix"]) if merged["prefix"] is not None else default_settings()["prefix"],
             merged,
             spec,
         )

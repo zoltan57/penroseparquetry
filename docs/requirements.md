@@ -16,7 +16,7 @@ These are project goals, not a claim that every requirement is already met.
    - `<prefix>_borders.svg`
    - `<prefix>_tiles_bleed.svg`
    - `<prefix>_combined_preview.svg`
-7. Support mm/in units and unit-appropriate defaults for minimum tile edge.
+7. Support mm/in units and a configurable minimum tile edge in the selected units.
 8. Support tile color customization, snapped to web-safe colors.
 
 ## Non-functional requirements

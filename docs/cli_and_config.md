@@ -17,7 +17,7 @@
   (default `straight`)
 - `parabolic_intensity`: -225 to 225 percent (default 100), used by the shared
   parabolic profile
-- `parabolic_apex`: 25–75 percent of the chord (default 30), used by the
+- `parabolic_apex`: 25–75 percent of the chord (default 40), used by the
   shared parabolic profile
 - `units`: `mm` | `in`
 - `width` > 0
@@ -25,7 +25,9 @@
 - `bleed` must be finite and >= 0
 - `ngen` >= 0: requested decomposition generations; fewer are used if the
   minimum edge has already been reached
-- `min_tile_edge` > 0: minimum physical tile edge, set with `--min-edge`
+- `min_tile_edge` > 0: minimum physical tile edge, set with `--min-edge`.
+  The built-in default is 25.4 in the selected units; a blank dashboard field
+  also uses that default. Direct `LayoutSpec` callers must supply this value.
 - up to 3 border entries
 
 `ngen` controls tile density for all three families. Once the minimum edge is
@@ -41,13 +43,15 @@ width and height to appear non-circular.
 
 ## Output contract
 
-The default prefix is the shape immediately followed by the width, such as
-`oval406.4`. An explicit `--prefix` or nonblank preset `output.prefix` overrides it.
-Both accept macros in square brackets, using configuration parameter names:
+The default prefix is
+`[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]`, such as
+`P1_starx6_rectangle914x610mm`. An explicit `--prefix` or preset
+`output.prefix` overrides it. Both accept macros in square brackets, using
+configuration parameter names:
 
 ```toml
 [output]
-prefix = [tiling_family]x[ngen]_[shape][width]x[height]
+prefix = "[tiling_family]x[ngen]_[shape][width]x[height]"
 ```
 
 For example, `P1x6_rectangle914x610` is followed by the output suffix below.
@@ -63,7 +67,8 @@ absent bands. Filename-invalid characters in macro values become underscores;
 for example, `5:#003300` becomes `5_#003300`. Literal path separators and
 invalid filename characters, malformed macros, and unknown names are errors.
 `prefix` cannot reference itself. A CLI `--prefix` replaces the preset
-template, and an empty preset prefix retains the default.
+template. The CLI rejects an empty prefix; when the dashboard loads a preset
+with an empty prefix, it uses the built-in default.
 
 Each successful run writes:
 

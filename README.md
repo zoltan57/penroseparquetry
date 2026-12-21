@@ -33,7 +33,7 @@ uv sync --locked
 uv run penroseparquetry
 ```
 
-This intentionally uses typed built-in defaults (P3 family, 406.4 mm rectangle) unless overridden.
+This intentionally uses typed built-in defaults (P3 family, 560 mm circle) unless overridden.
 To start from the shipped hand-edited preset, pass:
 
 ```bash
@@ -45,8 +45,10 @@ uv run penroseparquetry --preset presets/p1-rectangle-914x610-mm.cfg
 uv run penroseparquetry --shape oval --width 406.4 --height 300 --units mm --tiling-family P1 --ngen 3 --min-edge 25 --out-dir images
 ```
 
-`ngen` controls tile density until the minimum tile edge is reached. If height
-is omitted, it defaults to width; specify both dimensions for a non-circular oval.
+`ngen` controls tile density until the minimum tile edge is reached. The configured
+minimum defaults to 25.4 in the selected units, including when the dashboard field
+is blank. If height is omitted, it defaults to width; specify both dimensions for
+a non-circular oval.
 
 Add `--edge-profile parabolic` (or `spike`, `spikes-and-arcs`, or `puzzle`) to experiment with
 matching-edge profiles for any family. The default is `straight`; profiles can
@@ -83,7 +85,7 @@ For parabolic edges, adjust intensity with the slider or numeric field:
 100% is the original depth; 0% is straight and negative values reverse the
 curves. The range is -225–225%; some combinations are rejected if tiles intersect.
 The apex-position slider moves the deepest point along the edge; 50% is
-symmetric. Its range is 25–75%, and the default 30% retains the original skew.
+symmetric. Its range is 25–75%, and the default is 40%.
 
 Choose **Combined**, **Tiles + bleed**, or **Borders** to switch views without
 regenerating. The combined view shows tiles trimmed to the inner field, with
@@ -101,9 +103,9 @@ must be changed to a relative folder before opening the dashboard.
 
 ## Outputs
 
-By default, the prefix is the shape followed by its width (for example,
-`oval406.4`) when no prefix is configured. Set `--prefix` or the config `prefix`
-to a template such as `[tiling_family]x[ngen]_[shape][width]x[height]`; see the
+The default prefix is
+`[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]`.
+Override it with `--prefix` or the preset's `output.prefix`; see the
 [CLI contract](./docs/cli_and_config.md#output-contract) for available macros.
 Each successful run writes:
 

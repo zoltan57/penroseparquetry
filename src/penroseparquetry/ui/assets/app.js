@@ -235,7 +235,7 @@ async function generatePreview() {
     showPreview();
     lastSettings = settings;
     saveSvg.disabled = false;
-    const edge = `${result.requested_edge} ${result.units}${result.edge_is_default ? ", unit default" : ""}`;
+    const edge = `${result.requested_edge} ${result.units}${result.edge_is_default ? ", configured default" : ""}`;
     summary.textContent = `Tile edge: ${result.edge.toPrecision(6)} ${result.units} (minimum requested: ${edge}); generations: ${result.ngen} (requested: ${result.requested_ngen}).`;
     status.textContent = "Preview up to date.";
   } catch (error) {

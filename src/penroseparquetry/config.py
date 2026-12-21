@@ -8,13 +8,9 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .colors import DEFAULT_TILE_COLORS, P3_EXTRA_COLORS
+from .colors import DEFAULT_TILE_COLORS, P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
 from .edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
-from .layout import (
-    BorderBand,
-    LayoutSpec,
-    default_min_edge,
-)
+from .layout import BorderBand, LayoutSpec
 from .p3_tiling import P3_COLOR_RULES, validate_color_priority
 
 
@@ -28,19 +24,19 @@ class BorderOptions(BaseModel):
 class LayoutOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    shape: Literal["circle", "oval", "rectangle"] = "rectangle"
-    width: float = 406.4
+    shape: Literal["circle", "oval", "rectangle"] = "circle"
+    width: float = 560
     height: float | None = None
     units: Literal["mm", "in"] = "mm"
     bleed: float | None = None
     ngen: int = 5
-    min_tile_edge: float | None = None
+    min_tile_edge: float = 25.4
     seed: Literal["star", "sun"] = "star"
     rotate: float = 0.0
     tiling_family: Literal["P3", "P2", "P1"] = "P3"
     edge_profile: str = "straight"
     parabolic_intensity: float = 100.0
-    parabolic_apex: float = 30.0
+    parabolic_apex: float = 40.0
     borders: list[BorderOptions] = Field(default_factory=list)
 
     @field_validator("edge_profile")
@@ -61,7 +57,7 @@ class OutputOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     out_dir: Path = Path("images")
-    prefix: str | None = None
+    prefix: str | None = "[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]"
 
 
 class P3Options(BaseModel):
@@ -69,22 +65,22 @@ class P3Options(BaseModel):
 
     thick_color: str = DEFAULT_TILE_COLORS["p3_thick"]
     thin_color: str = DEFAULT_TILE_COLORS["p3_thin"]
-    sun_highlight: bool = False
+    sun_highlight: bool = True
     sun_white_color: str = DEFAULT_TILE_COLORS["p3_thick_sun_white"]
     sun_black_color: str = DEFAULT_TILE_COLORS["p3_thick_sun_black"]
     orientation_highlight: bool = False
     vertex_highlight: bool = False
     color_priority: str = ",".join(P3_COLOR_RULES)
-    orientation_1_color: str = P3_EXTRA_COLORS["p3_orientation_1"]
-    orientation_2_color: str = P3_EXTRA_COLORS["p3_orientation_2"]
-    orientation_3_color: str = P3_EXTRA_COLORS["p3_orientation_3"]
-    orientation_4_color: str = P3_EXTRA_COLORS["p3_orientation_4"]
-    orientation_5_color: str = P3_EXTRA_COLORS["p3_orientation_5"]
-    vertex_3_color: str = P3_EXTRA_COLORS["p3_vertex_3"]
-    vertex_4_color: str = P3_EXTRA_COLORS["p3_vertex_4"]
-    vertex_5_color: str = P3_EXTRA_COLORS["p3_vertex_5"]
-    vertex_6_color: str = P3_EXTRA_COLORS["p3_vertex_6"]
-    vertex_7_color: str = P3_EXTRA_COLORS["p3_vertex_7"]
+    orientation_1_color: str = DEFAULT_TILE_COLORS["p3_orientation_1"]
+    orientation_2_color: str = DEFAULT_TILE_COLORS["p3_orientation_2"]
+    orientation_3_color: str = DEFAULT_TILE_COLORS["p3_orientation_3"]
+    orientation_4_color: str = DEFAULT_TILE_COLORS["p3_orientation_4"]
+    orientation_5_color: str = DEFAULT_TILE_COLORS["p3_orientation_5"]
+    vertex_3_color: str = DEFAULT_TILE_COLORS["p3_vertex_3"]
+    vertex_4_color: str = DEFAULT_TILE_COLORS["p3_vertex_4"]
+    vertex_5_color: str = DEFAULT_TILE_COLORS["p3_vertex_5"]
+    vertex_6_color: str = DEFAULT_TILE_COLORS["p3_vertex_6"]
+    vertex_7_color: str = DEFAULT_TILE_COLORS["p3_vertex_7"]
 
     @field_validator("color_priority")
     @classmethod
@@ -104,12 +100,12 @@ class P2Options(BaseModel):
 class P1Options(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    pentagon_a_color: str = DEFAULT_TILE_COLORS["pentagon_a"]
-    pentagon_b_color: str = DEFAULT_TILE_COLORS["pentagon_b"]
-    pentagon_c_color: str = DEFAULT_TILE_COLORS["pentagon_c"]
-    star_color: str = DEFAULT_TILE_COLORS["star"]
-    boat_color: str = DEFAULT_TILE_COLORS["boat"]
-    diamond_color: str = DEFAULT_TILE_COLORS["diamond"]
+    pentagon_a_color: str = DEFAULT_TILE_COLORS["p1_pentagon_a"]
+    pentagon_b_color: str = DEFAULT_TILE_COLORS["p1_pentagon_b"]
+    pentagon_c_color: str = DEFAULT_TILE_COLORS["p1_pentagon_c"]
+    star_color: str = DEFAULT_TILE_COLORS["p1_star"]
+    boat_color: str = DEFAULT_TILE_COLORS["p1_boat"]
+    diamond_color: str = DEFAULT_TILE_COLORS["p1_diamond"]
 
 
 class ParquetryPreset(BaseModel):
@@ -282,7 +278,7 @@ def layout_spec_from_settings(settings: dict[str, Any]) -> LayoutSpec:
         ngen=int(settings["ngen"]),
         min_tile_edge=(
             float(settings["min_tile_edge"])
-            if settings["min_tile_edge"] is not None else None
+            if settings["min_tile_edge"] is not None else LayoutOptions().min_tile_edge
         ),
         seed_kind=settings["seed"],
         rotation_deg=float(settings["rotate"]),
@@ -297,16 +293,16 @@ def layout_spec_from_settings(settings: dict[str, Any]) -> LayoutSpec:
             "p3_thick_sun_black": settings["sun_black_color"],
             **{
                 key: settings[f"{key.removeprefix('p3_')}_color"]
-                for key in P3_EXTRA_COLORS
+                for key in P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
             },
             "p2_kite": settings["kite_color"],
             "p2_dart": settings["dart_color"],
-            "pentagon_a": settings["pentagon_a_color"],
-            "pentagon_b": settings["pentagon_b_color"],
-            "pentagon_c": settings["pentagon_c_color"],
-            "star": settings["star_color"],
-            "boat": settings["boat_color"],
-            "diamond": settings["diamond_color"],
+            "p1_pentagon_a": settings["pentagon_a_color"],
+            "p1_pentagon_b": settings["pentagon_b_color"],
+            "p1_pentagon_c": settings["pentagon_c_color"],
+            "p1_star": settings["star_color"],
+            "p1_boat": settings["boat_color"],
+            "p1_diamond": settings["diamond_color"],
         },
         p3_sun_highlight=bool(settings["p3_sun_highlight"]),
         p3_orientation_highlight=bool(settings["p3_orientation_highlight"]),
@@ -324,9 +320,7 @@ def resolve_filename_prefix(
         width=spec.width,
         height=spec.height,
         bleed=spec.bleed_margin,
-        min_tile_edge=(
-            spec.min_tile_edge if spec.min_tile_edge is not None else default_min_edge(spec.units)
-        ),
+        min_tile_edge=spec.min_tile_edge,
     )
     for index in range(3):
         if index < len(spec.borders):

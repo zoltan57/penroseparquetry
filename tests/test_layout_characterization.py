@@ -100,6 +100,18 @@ class LayoutCharacterizationTests(unittest.TestCase):
         self.assertLess(result.bleed_zone.difference(coverage).area, 1e-6)
         self.assertLess(sum(poly.area for poly in polys) - coverage.area, 1e-6)
         self.assertTrue(all(poly.is_valid for poly in polys))
+        expected_colors = {
+            "p1_pentagon_a": "#003366",
+            "p1_pentagon_b": "#336699",
+            "p1_pentagon_c": "#6699CC",
+            "p1_star": "#CC3333",
+            "p1_boat": "#FFCC00",
+            "p1_diamond": "#FF9900",
+        }
+        self.assertEqual(
+            {tile.tile_type: tile.color for tile in result.tiles},
+            {kind: expected_colors[kind] for kind in {tile.tile_type for tile in result.tiles}},
+        )
 
     def test_p1_large_circle_reaches_minimum_without_unneeded_generation(self):
         result = build_layout(LayoutSpec(
@@ -298,7 +310,7 @@ class LayoutCharacterizationTests(unittest.TestCase):
                     self.assertLess(sum(poly.area for poly in polygons) - coverage.area, 1e-5)
 
     def test_oval_is_centered_and_has_requested_dimensions(self):
-        oval = make_outer_shape(LayoutSpec(shape_kind="oval", width=100, height=60))
+        oval = make_outer_shape(LayoutSpec(shape_kind="oval", width=100, height=60, min_tile_edge=25))
         self.assertEqual(oval.bounds, (-50.0, -30.0, 50.0, 30.0))
 
     def test_p3_reports_tile_limit_before_reaching_minimum(self):
@@ -393,7 +405,7 @@ class LayoutCharacterizationTests(unittest.TestCase):
                 )
 
     def test_svg_writers_preserve_existing_files_when_rendering_fails(self):
-        spec = LayoutSpec(shape_kind="rectangle", width=120, height=100)
+        spec = LayoutSpec(shape_kind="rectangle", width=120, height=100, min_tile_edge=25)
         result = build_layout(spec)
         writers = (
             ("render_borders_svg", write_borders_svg),

@@ -82,11 +82,11 @@ class PentagonDecompositionTests(unittest.TestCase):
 
     def test_pentagon_patches_have_matching_edges_and_scaled_tiles(self):
         parent = pentagon(PHI**2)
-        for kind, diamonds in (("pentagon_a", 0), ("pentagon_b", 1), ("pentagon_c", 2)):
+        for kind, diamonds in (("p1_pentagon_a", 0), ("p1_pentagon_b", 1), ("p1_pentagon_c", 2)):
             with self.subTest(kind=kind):
                 tiles = decompose_pentagon(kind, parent)
-                self.assertEqual(sum(tile.tile_type == "diamond" for tile in tiles), diamonds)
-                self.assertEqual(sum(tile.tile_type.startswith("pentagon") for tile in tiles), 6)
+                self.assertEqual(sum(tile.tile_type == "p1_diamond" for tile in tiles), diamonds)
+                self.assertEqual(sum(tile.tile_type.startswith("p1_pentagon") for tile in tiles), 6)
                 self.assert_patch_valid(tiles)
                 for tile in tiles:
                     for i, vertex in enumerate(tile.vertices):
@@ -95,8 +95,8 @@ class PentagonDecompositionTests(unittest.TestCase):
     def test_adjacent_parent_patches_join_without_overlap_or_a_seam_gap(self):
         parent = pentagon(PHI**2)
         neighbor = place_on_edge(pentagon(PHI**2), 2, parent[1], parent[0])
-        tiles = decompose_pentagon("pentagon_a", parent) + decompose_pentagon(
-            "pentagon_b", neighbor
+        tiles = decompose_pentagon("p1_pentagon_a", parent) + decompose_pentagon(
+            "p1_pentagon_b", neighbor
         )
         self.assert_patch_valid(tiles)
         seam = LineString(
@@ -112,10 +112,13 @@ class PentagonDecompositionTests(unittest.TestCase):
         neighbor = place_on_edge(pentagon(PHI**2), 0, parent[1], parent[0])
         star_tiles = decompose_star(parent)
         self.assertEqual(
-            [sum(tile.tile_type == kind for tile in star_tiles) for kind in ("star", "pentagon_c", "boat")],
+            [
+                sum(tile.tile_type == kind for tile in star_tiles)
+                for kind in ("p1_star", "p1_pentagon_c", "p1_boat")
+            ],
             [1, 5, 5],
         )
-        tiles = star_tiles + decompose_pentagon("pentagon_c", neighbor)
+        tiles = star_tiles + decompose_pentagon("p1_pentagon_c", neighbor)
         self.assert_patch_valid(tiles)
         seam_points = (parent[0] * 0.8 + parent[1] * 0.2, parent[0] * 0.2 + parent[1] * 0.8)
         seam = LineString([(point.real, point.imag) for point in seam_points])
@@ -126,7 +129,7 @@ class PentagonDecompositionTests(unittest.TestCase):
 
     def test_two_generations_preserve_matching_and_central_coverage(self):
         parent = pentagon(PHI**4)
-        first = decompose_pentagon("pentagon_a", parent)
+        first = decompose_pentagon("p1_pentagon_a", parent)
         tiles = tuple(child for tile in first for child in decompose_pentagon(tile.tile_type, tile.vertices))
         self.assert_patch_valid(tiles)
         core = Polygon([(vertex.real, vertex.imag) for vertex in parent]).buffer(-3)
@@ -135,10 +138,10 @@ class PentagonDecompositionTests(unittest.TestCase):
 
     def test_boat_and_diamond_patches_join_to_pentagon_neighbors(self):
         cases = (
-            (boat(PHI**2), decompose_boat, 0, "pentagon_c", 0, (1, 3, 3)),
-            (boat(PHI**2), decompose_boat, 3, "pentagon_c", 2, (1, 3, 3)),
-            (diamond(PHI**2), decompose_diamond, 0, "pentagon_c", 2, (1, 1, 1)),
-            (diamond(PHI**2), decompose_diamond, 2, "pentagon_b", 3, (1, 1, 1)),
+            (boat(PHI**2), decompose_boat, 0, "p1_pentagon_c", 0, (1, 3, 3)),
+            (boat(PHI**2), decompose_boat, 3, "p1_pentagon_c", 2, (1, 3, 3)),
+            (diamond(PHI**2), decompose_diamond, 0, "p1_pentagon_c", 2, (1, 1, 1)),
+            (diamond(PHI**2), decompose_diamond, 2, "p1_pentagon_b", 3, (1, 1, 1)),
         )
         for parent, split, edge_index, neighbor_kind, neighbor_edge, counts in cases:
             with self.subTest(split=split.__name__, edge=edge_index):
@@ -147,7 +150,10 @@ class PentagonDecompositionTests(unittest.TestCase):
                 neighbor = place_on_edge(pentagon(PHI**2), neighbor_edge, end, start)
                 patch = split(parent)
                 self.assertEqual(
-                    tuple(sum(tile.tile_type == kind for tile in patch) for kind in ("star", "pentagon_c", "boat")),
+                    tuple(
+                        sum(tile.tile_type == kind for tile in patch)
+                        for kind in ("p1_star", "p1_pentagon_c", "p1_boat")
+                    ),
                     counts,
                 )
                 tiles = patch + decompose_pentagon(neighbor_kind, neighbor)
@@ -157,12 +163,12 @@ class PentagonDecompositionTests(unittest.TestCase):
                 self.assertLess(seam.difference(unary_union([polygon(tile) for tile in tiles])).area, 1e-8)
 
     def test_four_generations_from_star_use_all_shapes(self):
-        tiles = (MarkedTile("star", star(PHI**8), ("+1",) * 10),)
+        tiles = (MarkedTile("p1_star", star(PHI**8), ("+1",) * 10),)
         for _ in range(4):
             tiles = tuple(child for tile in tiles for child in decompose(tile))
             self.assert_patch_valid(tiles)
         self.assertEqual({tile.tile_type for tile in tiles}, {
-            "pentagon_a", "pentagon_b", "pentagon_c", "star", "boat", "diamond"
+            "p1_pentagon_a", "p1_pentagon_b", "p1_pentagon_c", "p1_star", "p1_boat", "p1_diamond"
         })
 
     def test_profiled_edges_match_opposite_labels_and_distinguish_classes(self):
@@ -312,7 +318,7 @@ class PentagonDecompositionTests(unittest.TestCase):
 
     def test_rejects_malformed_parent(self):
         with self.assertRaisesRegex(ValueError, "counterclockwise"):
-            decompose_pentagon("pentagon_a", tuple(reversed(pentagon(1))))
+            decompose_pentagon("p1_pentagon_a", tuple(reversed(pentagon(1))))
         with self.assertRaisesRegex(ValueError, "counterclockwise"):
             decompose_boat(tuple(reversed(boat(1))))
 

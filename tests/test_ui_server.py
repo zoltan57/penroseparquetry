@@ -109,7 +109,7 @@ class DashboardServerTests(unittest.TestCase):
         settings["min_tile_edge"] = None
         status, default_image = self.post("/api/preview", settings)
         self.assertEqual(status, 200, default_image)
-        self.assertEqual(default_image["requested_edge"], 25)
+        self.assertEqual(default_image["requested_edge"], 25.4)
         self.assertTrue(default_image["edge_is_default"])
         settings["min_tile_edge"] = 25
 

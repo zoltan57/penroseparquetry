@@ -6,7 +6,7 @@ from typing import Literal
 from shapely.affinity import scale
 from shapely.geometry import Point, Polygon, box
 
-from .colors import DEFAULT_TILE_COLORS, P3_EXTRA_COLORS
+from .colors import DEFAULT_TILE_COLORS, P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
 from .edge_profiles import ProfileKind, validate_parabolic_apex, validate_parabolic_intensity
 from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
@@ -28,10 +28,6 @@ def snap_websafe(hex_color: str) -> str:
     return "#" + "".join(parts)
 
 
-def default_min_edge(units: Literal["mm", "in"]) -> float:
-    return 25.0 if units == "mm" else 1.0
-
-
 @dataclass
 class BorderBand:
     thickness: float
@@ -43,11 +39,11 @@ class LayoutSpec:
     shape_kind: Literal["circle", "oval", "rectangle"]
     width: float
     height: float
+    min_tile_edge: float
     borders: list[BorderBand] = dc_field(default_factory=list)
     units: Literal["mm", "in"] = "mm"
     bleed_margin: float = 10.0
     ngen: int = 5
-    min_tile_edge: float | None = None      # Floor for practical handling (default: 25 mm / 1 in)
     seed_kind: Literal["star", "sun"] = "star"
     rotation_deg: float = 0.0
     tiling_family: Literal["P3", "P2", "P1"] = "P3"
@@ -131,9 +127,9 @@ def build_borders_and_field(spec: LayoutSpec):
 
 
 def resolve_min_tile_edge(spec: LayoutSpec) -> float:
-    """Resolve the minimum tile edge in the selected units."""
-    floor_edge = spec.min_tile_edge if spec.min_tile_edge is not None else default_min_edge(spec.units)
-    if not math.isfinite(floor_edge) or floor_edge <= 0:
+    """Validate the minimum tile edge in the selected units."""
+    floor_edge = spec.min_tile_edge
+    if floor_edge is None or not math.isfinite(floor_edge) or floor_edge <= 0:
         raise ValueError("min_tile_edge must be finite and positive")
     return floor_edge
 
@@ -167,7 +163,7 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     ):
         if enabled:
             missing = [
-                key for key in P3_EXTRA_COLORS
+                key for key in P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
                 if key.startswith(f"p3_{rule}_") and key not in spec.tile_colors
             ]
             if missing:
