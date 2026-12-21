@@ -89,11 +89,33 @@ Switching views fits the selected pattern to the preview window.
 directory, using the same filename templates as the CLI. Existing files with
 matching names are replaced after confirmation. **Download preset (.cfg)** exports
 the current settings as TOML without rewriting any existing source file. Loading
-exported presets is deferred.
+exported presets through the CLI or dashboard entrypoint is not currently available;
+the Python settings API accepts explicit preset paths.
 Reset restores the settings loaded on startup; Restore defaults uses the CLI
 defaults. For safety, the dashboard requires a relative output folder inside
 the working directory; existing configurations with absolute output folders
 must be changed to a relative folder before opening the dashboard.
+
+### Python API
+
+Use `create_layout_spec` to resolve configuration defaults and optional design
+overrides before generating a layout:
+
+```python
+from penroseparquetry import build_layout, create_layout_spec
+
+spec = create_layout_spec({
+    "layout": {"shape": "rectangle", "width": 120, "height": 100,
+               "tiling_family": "P2", "min_tile_edge": 25},
+    "p2": {"kite_color": "#663300"},
+})
+result = build_layout(spec)
+```
+
+An omitted Python API minimum edge means no floor; pass a value explicitly to
+set one. The low-level `LayoutSpec` constructor and direct tiling/profile
+functions require all arguments. See the [API contract](./docs/cli_and_config.md#python-api)
+for details.
 
 ## Outputs
 
@@ -117,3 +139,4 @@ retain their bleed and trim guides.
 - Architecture: [docs/architecture.md](./docs/architecture.md)
 - CLI + config contract: [docs/cli_and_config.md](./docs/cli_and_config.md)
 - Design intent + references: [docs/design_intent_and_references.md](./docs/design_intent_and_references.md)
+- Pattern generator proposal: [docs/pattern_generator_contract.md](./docs/pattern_generator_contract.md)

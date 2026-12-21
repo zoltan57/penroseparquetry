@@ -1,5 +1,5 @@
 ---
-description: Cross-cutting error handling rules for geometry generation, CLI, and future UI.
+description: Cross-cutting error handling rules for geometry generation, CLI, and UI.
 applyTo: 'src/penroseparquetry/**/*.py'
 ---
 

@@ -63,9 +63,16 @@ silently repair geometry if that would change the intended pattern.
 
 ## Current implementation
 
-P1 uses labelled P1 decomposition and checks coverage and overlap; P2 and P3
-have separate generators with coverage and overlap checks. The
-generators do not yet promise all the proposed coverage and error guarantees above.
+P1 uses labelled P1 decomposition and checks coverage and overlap. P2 and P3
+have separate generators with coverage and overlap checks. These implementations
+exist independently of this proposed common interface and do not share a typed
+generator request/result API.
+
+The proposed contract remains the direction for future independent generators.
+The current implementation satisfies a narrower set of guarantees: it validates
+invalid requests and checks resulting geometry, coverage, and overlap with
+family-specific tolerances, but it does not yet implement every item in the
+`Request` and `Result` sections above.
 
 The current characterization suite runs with
 `uv run python -m unittest discover -s tests -v`. It is not an independent

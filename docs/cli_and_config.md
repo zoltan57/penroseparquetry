@@ -4,8 +4,12 @@
 
 - Package entrypoint: `penroseparquetry`
 - Explicit CLI flags override defaults in `config.py`.
-- Environment variables and preset files are not loaded by either entrypoint.
-  The dashboard can still export TOML presets; loading them is deferred.
+- The CLI does not load environment variables or preset files implicitly.
+- The dashboard does not discover an implicit preset file. It may receive a
+  preset only through its Python/server API and currently exports TOML presets
+  without loading them as a public CLI workflow.
+- `resolve_settings()` and `load_preset()` in `src/penroseparquetry/settings.py`
+  support explicit preset paths for Python callers.
 
 ## Key input contract
 
@@ -27,8 +31,8 @@
   minimum edge has already been reached
 - `min_tile_edge` >= 0: minimum physical tile edge, set with `--min-edge`.
   The built-in default is 25.4 in the selected units; a blank dashboard field
-  also uses that default. Zero disables the floor; direct `LayoutSpec` callers
-  that omit the value also have no floor.
+  also uses that default. Zero disables the floor. The Python API helper uses
+  zero when the minimum is omitted; direct `LayoutSpec` callers must supply it.
 - up to 3 border entries
 
 `ngen` controls tile density for all three families. Once the minimum edge is
@@ -42,6 +46,31 @@ count. The minimum is a floor, not a value that changes during generation;
 the actual edge can be larger when the requested generations are insufficient
 to reach it. Height defaults to width when omitted, so an oval requires unequal
 width and height to appear non-circular.
+
+## Python API
+
+`create_layout_spec(overrides)` accepts an optional nested dictionary with the
+same `layout`, `p1`, `p2`, and `p3` fields used by the typed settings models.
+It resolves configured defaults and merges partial color overrides before
+constructing a `LayoutSpec`. The Python helper defaults an omitted minimum edge
+to zero (no floor), unlike the CLI and dashboard. Explicit overrides still take
+precedence. The settings models reject invalid field types and choices;
+geometry is validated when the layout is built.
+
+The exported `LayoutSpec` constructor is a lower-level contract: every field is
+required, and only `edge_profile` may be `None` (no shared profile). Retained
+legacy flags can still select a profile. Supply
+`min_tile_edge=0` for no floor and all colors needed by the selected design.
+Missing colors raise a validation error rather than falling back in layout
+generation. This is a breaking change for direct callers that relied on
+constructor defaults.
+
+The direct P1/P2/P3 generators and `profiled_edge` likewise require all
+arguments, including profile controls even when not active. P2/P3 accept
+`profile_kind=None` for no shared profile; P3's legacy `parabolic` flag can
+still select its prototype. Other generator arguments are non-null.
+These functions take geometry-specific inputs and return tiles with their
+effective edge and generation count; they do not produce full layout SVGs.
 
 ## Output contract
 

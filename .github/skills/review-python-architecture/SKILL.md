@@ -10,7 +10,8 @@ Execute a comprehensive, evidence-based code review of the target codebase.
 ## Target Scope
 - **Review Target:** the repository root, unless the invoker names a narrower path; review that path instead.
 - **Source Root:** `src/`
-- **Docs Root:** `README.md`, `Penrose Project.md`, and any active `docs/` pages.
+- **Docs Root:** `README.md`, `docs/requirements.md`, `docs/architecture.md`,
+  and any active `docs/` pages.
 - **Focus Areas:** tiling geometry correctness, config/CLI contracts, SVG output behavior, and future UI layering readiness.
 
 ## Execution Rules

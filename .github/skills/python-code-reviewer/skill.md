@@ -26,7 +26,8 @@ Review this repository with concrete, file-based evidence and practical recommen
 1. Map repository layout, entry points, and dependency manifests.
 2. Read active `.github/instructions/*.instructions.md` files first.
 3. Inspect representative core modules and runner scripts.
-4. Compare implementation with current project goals in `Penrose Project.md`.
+4. Compare implementation with the documented goals in `README.md`,
+   `docs/requirements.md`, and `docs/architecture.md`.
 5. Run available verification commands and report exact outcomes.
 6. Produce findings with concrete path/line evidence and clear fix recommendations.
 7. Validate recommendations against all affected call sites before finalizing.

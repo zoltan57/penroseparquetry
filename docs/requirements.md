@@ -22,6 +22,8 @@ These are project goals, not a claim that every requirement is already met.
 ## Non-functional requirements
 
 1. Deterministic output for the same config/CLI inputs.
+   Fixed settings must generate equivalent geometry and byte-identical repeated
+   SVG payloads for the same rendering inputs.
 2. Input validation with actionable error messages.
 3. Core geometry logic remains separate from CLI and UI layers.
 4. Output files must be non-empty and valid SVG documents.

@@ -17,10 +17,10 @@ The CLI and local browser dashboard share the same layout pipeline:
   - tile generation orchestration (P1/P2/P3)
   - SVG rendering (in-memory) and SVG writing helpers
 - `src/penroseparquetry/config.py`
-  - shared application defaults, tile palette, and internal geometry limits
+  - shared application defaults, tile palette, and shared geometry limits
 - `src/penroseparquetry/settings.py`
-  - typed settings and source resolution for CLI and dashboard
-  - conversion from validated settings to the core `LayoutSpec` input
+  - typed settings and source resolution for CLI, dashboard, and Python API
+  - conversion from validated settings to a fully specified `LayoutSpec`
 - `src/penroseparquetry/colors.py`
   - compatibility exports for the shared tile palette
 - `src/penroseparquetry/p3_tiling.py`
@@ -36,7 +36,7 @@ The CLI and local browser dashboard share the same layout pipeline:
   - shared Penrose request validation, coverage checks, and patch-growth loop
   - normalized half-tile workflow used by P2 and P3
 - `src/penroseparquetry/cli.py`
-  - argument parsing and CLI entrypoint, independent of Pydantic
+  - argument parsing and CLI entrypoint
 - `src/penroseparquetry/ui/`
   - local loopback HTTP boundary and browser dashboard
   - dashboard input conversion, preset export, and SVG exports
@@ -47,6 +47,12 @@ They then scale if necessary, rotate, and validate final coverage. P1 assesses
 rotated polygons against the target disk at each step; P2 and P3 assess the
 unrotated patch's inradius, then rotate and check the final patch. Each family
 retains its own seed and decomposition rules.
+
+The CLI and dashboard resolve app defaults before constructing `LayoutSpec`.
+The public `create_layout_spec` helper does the same for Python callers, except
+that an omitted minimum edge means no floor. The low-level constructor and
+generators require explicit values. Algorithm-specific constants used by only
+one module stay private to that module; shared limits remain in configuration.
 
 ## Boundary rules
 

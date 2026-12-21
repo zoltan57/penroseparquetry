@@ -31,6 +31,14 @@ Potential future work:
 - Independent generators for additional aperiodic tilings and other parquetry
   patterns, following the [planned architecture](architecture.md#planned-pattern-generator-architecture).
 
+## Fabrication status
+
+The application is an exploratory and fabrication-preparation tool, not a
+certified machining or fabrication system. Profiled edges, finite substitution
+checks, and numerical coverage/overlap tolerances do not prove global tiling
+correctness or eliminate physical-fit risks. Inspect output, account for tool
+width and material tolerances, and verify dimensions before cutting.
+
 ## Penrose and geometry references
 
 - https://en.wikipedia.org/wiki/Penrose_tiling

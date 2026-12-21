@@ -23,9 +23,10 @@ Run a deterministic audit of test usefulness. Focus on whether tests catch real 
 ## Normative References (Transcription Repo)
 
 1. `README.md`
-2. `Penrose Project.md`
-3. `.github/instructions/*.instructions.md`
-4. Existing test modules under `tests/`
+2. `docs/requirements.md`
+3. `docs/architecture.md`
+4. `.github/instructions/*.instructions.md`
+5. Existing test modules under `tests/`
 
 ## Deterministic Audit Checks
 

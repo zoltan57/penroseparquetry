@@ -23,7 +23,8 @@ This repository is currently geometry/CLI focused. Keep documentation lightweigh
 
 4. **Scope decisions**
    - Supported vs deferred features (for example P2 status, planned UI scope).
-   - **Required update target:** project scope docs (for now `README.md` and `Penrose Project.md`).
+   - **Required update target:** project scope docs (`README.md`, `docs/requirements.md`,
+     and `docs/architecture.md`).
 
 ## Working rule
 

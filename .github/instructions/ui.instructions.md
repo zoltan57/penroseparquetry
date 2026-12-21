@@ -1,41 +1,32 @@
 ---
-description: "Use when modifying future UI code under src/penroseparquetry/ui."
+description: "Use when modifying the dashboard UI under src/penroseparquetry/ui."
 applyTo: 'src/penroseparquetry/ui/**/*.py'
 ---
 
 # UI Conceptual Boundaries
 
-This project does not yet include a full UI. When UI code is added, keep dependencies flowing in this direction:
+The project includes a local loopback browser dashboard. Keep dependencies flowing in this direction:
 
-`ui/app root` -> `pages/controllers` -> `components` -> `core generation`
+`dashboard assets/server` -> `dashboard state/settings adapters` -> `core layout/generation`
 
 Core generation modules must not depend on UI modules.
 
 Cross-cutting error behavior must follow
 [error-handling instructions](./error-handling.instructions.md).
 
-## Package Root
+## Package Boundaries
 
-- Keep the UI package root as composition/bootstrap only.
-- Do not put feature rendering or geometry business logic in the package root.
-
-## Pages
-
-- Pages own route registration and route-level orchestration.
-- Resolve input, call core generation APIs, and coordinate navigation/notifications here.
-- Keep geometry algorithms and file-format contracts out of page callback code.
-
-## Components
-
-- Components own reusable rendering, widget-local state, input normalization, and presentation-only formatting.
-- Expose user actions through typed callbacks.
-- Do not call persistence/providers directly from components.
-- A component may compose lower-level components, but it must not import from `pages`.
+- Keep package-root modules limited to composition and server/bootstrap concerns.
+- Keep route and HTTP orchestration in the dashboard server boundary.
+- Keep settings conversion and layout snapshots in dashboard settings/state modules.
+- Keep rendering and presentation formatting in presentation modules.
+- Keep geometry algorithms and file-format contracts out of HTTP handlers and browser assets.
 
 ## Shared UI Infrastructure
 
-- Keep shared layout/navigation and error presentation in reusable component modules.
-- Keep file export path generation centralized; do not hand-build paths across page/component code.
+- Keep shared settings conversion, preview coordination, and error presentation reusable.
+- Keep file export path generation centralized; do not hand-build paths across server
+  handlers or browser JavaScript.
 
 ## CSS Assets
 
@@ -45,7 +36,8 @@ Cross-cutting error behavior must follow
 
 ## State and Side Effects
 
-- Limit component state to ephemeral interaction state such as loading flags, form values, dialogs, and expansion state.
+- Keep interaction state limited to preview requests, form values, loading state,
+  view selection, and obsolete-response handling.
 - Keep filesystem/network/provider orchestration behind core services/adapters.
 
 ## Media Route Safety Rules
@@ -63,5 +55,5 @@ Prohibited patterns:
 
 ## Contract Alignment
 
-- Treat current project docs (`README.md` and future `docs/`) as the active baseline.
+- Treat current project docs (`README.md` and `docs/`) as the active baseline.
 - If UI behavior changes output semantics or user-facing terms, update docs in the same change.

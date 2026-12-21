@@ -17,7 +17,7 @@ This project currently centers on geometric tiling generation and SVG output.
 ## Dependency rules
 
 - Core modules must not depend on UI frameworks.
-- If a future UI is introduced, UI code should call core services/functions and not reimplement geometry.
+- UI code should call core services/functions and not reimplement geometry.
 - If provider integrations are added later, keep adapter code isolated from core generation logic.
 
 ## Error behavior
