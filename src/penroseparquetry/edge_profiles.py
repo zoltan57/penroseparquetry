@@ -3,10 +3,12 @@
 import math
 from typing import Literal
 
-ProfileKind = Literal["parabolic", "spike", "puzzle", "spikes-and-arcs"]
-PROFILE_KINDS = ("parabolic", "spike", "puzzle", "spikes-and-arcs")
+from . import config as defaults
 
-_PROFILE_DEPTHS = {"0": 0.035, "1": 0.055, "2": 0.075}
+ProfileKind = Literal["parabolic", "spike", "puzzle", "spikes-and-arcs"]
+PROFILE_KINDS = defaults.PROFILE_KINDS
+
+_PROFILE_DEPTHS = defaults.PROFILE_DEPTHS
 _PUZZLE_PROFILE = (
     (0.0, 0.0), (0.3125, 0.0), (0.4375, 0.25), (0.375, 0.5),
     (0.375, 0.75), (0.4375, 1.0), (0.5625, 1.0), (0.625, 0.75),
@@ -15,19 +17,25 @@ _PUZZLE_PROFILE = (
 
 
 def validate_parabolic_intensity(intensity: float) -> None:
-    if not math.isfinite(intensity) or not -225 <= intensity <= 225:
-        raise ValueError("Parabolic intensity must be between -225 and 225 percent")
+    if not math.isfinite(intensity) or not defaults.MIN_PARABOLIC_INTENSITY <= intensity <= defaults.MAX_PARABOLIC_INTENSITY:
+        raise ValueError(
+            f"Parabolic intensity must be between {defaults.MIN_PARABOLIC_INTENSITY:g} "
+            f"and {defaults.MAX_PARABOLIC_INTENSITY:g} percent"
+        )
 
 
 def validate_parabolic_apex(apex: float) -> None:
-    if not math.isfinite(apex) or not 25 <= apex <= 75:
-        raise ValueError("Parabolic apex position must be between 25 and 75 percent")
+    if not math.isfinite(apex) or not defaults.MIN_PARABOLIC_APEX <= apex <= defaults.MAX_PARABOLIC_APEX:
+        raise ValueError(
+            f"Parabolic apex position must be between {defaults.MIN_PARABOLIC_APEX:g} "
+            f"and {defaults.MAX_PARABOLIC_APEX:g} percent"
+        )
 
 
 def profiled_edge(
-    start: complex, end: complex, label: str, profile_kind: ProfileKind = "spike",
-    parabolic_intensity: float = 100.0,
-    parabolic_apex: float = 30.0,
+    start: complex, end: complex, label: str, profile_kind: ProfileKind = defaults.API_P1_PROFILE_KIND,
+    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
+    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
 ) -> tuple[complex, ...]:
     depth = _PROFILE_DEPTHS[label[1:]]
     direction = -1 if label[0] == "+" else 1
@@ -36,8 +44,8 @@ def profiled_edge(
     elif profile_kind == "spikes-and-arcs":
         profile = (
             (0.0, 0.0),
-            *((0.325 - depth * math.cos(math.pi * i / 16),
-               math.sin(math.pi * i / 16)) for i in range(17)),
+            *((0.325 - depth * math.cos(math.pi * i / defaults.ARC_SEGMENTS),
+               math.sin(math.pi * i / defaults.ARC_SEGMENTS)) for i in range(defaults.ARC_SEGMENTS + 1)),
             (1.0, 0.0),
         )
     elif profile_kind == "parabolic":
@@ -49,7 +57,7 @@ def profiled_edge(
         control = 2 * parabolic_apex / 100 - 0.5
         profile = tuple(
             (t * t + 2 * control * t * (1 - t), 4 * t * (1 - t))
-            for t in (i / 32 for i in range(33))
+            for t in (i / defaults.PARABOLIC_SEGMENTS for i in range(defaults.PARABOLIC_SEGMENTS + 1))
         )
         # Opposite class directions prevent crossings at narrow P3 corners.
         if label[1:] == "1":

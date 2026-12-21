@@ -332,8 +332,10 @@ class LayoutCharacterizationTests(unittest.TestCase):
         ):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 generate_p1(25, **{"ngen": 2, **kwargs})
-        with self.assertRaises(ValueError):
-            generate_p1(0, 30, ngen=2)
+        tiles, edge, count = generate_p1(0, 30, ngen=2)
+        self.assertEqual(count, 2)
+        self.assertGreater(edge, 0)
+        self.assertLess(Point(0, 0).buffer(30).difference(unary_union([p for _, p in tiles])).area, 1e-5)
 
     def test_p1_reports_tile_limit_before_refining(self):
         with patch("penroseparquetry.p1_tiling._MAX_TILES", 1), self.assertRaisesRegex(

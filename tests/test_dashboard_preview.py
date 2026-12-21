@@ -61,7 +61,7 @@ class DashboardStateTests(unittest.TestCase):
     def test_invalid_inputs_are_rejected(self):
         for overrides in (
             {"width": float("nan")}, {"height": 0}, {"bleed_margin": -1},
-            {"min_tile_edge": 0}, {"ngen": -1},
+            {"min_tile_edge": -1}, {"ngen": -1},
             {"borders": [BorderBand(float("inf"), "#000000")]},
             {"tile_colors": {"p1_star": "not a color"}},
         ):

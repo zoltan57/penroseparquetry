@@ -33,12 +33,8 @@ uv sync --locked
 uv run penroseparquetry
 ```
 
-This intentionally uses typed built-in defaults (P3 family, 560 mm circle) unless overridden.
-To start from the shipped hand-edited preset, pass:
-
-```bash
-uv run penroseparquetry --preset presets/p1-rectangle-914x610-mm.cfg
-```
+This uses the defaults in `src/penroseparquetry/config.py` (P3 family, 560 mm
+circle) unless overridden on the command line.
 ### 3) Run with CLI overrides
 
 ```bash
@@ -48,13 +44,12 @@ uv run penroseparquetry --shape oval --width 406.4 --height 300 --units mm --til
 `ngen` controls tile density until the minimum tile edge is reached. The configured
 minimum defaults to 25.4 in the selected units, including when the dashboard field
 is blank. If height is omitted, it defaults to width; specify both dimensions for
-a non-circular oval.
+a non-circular oval. Set `--min-edge 0` to use the requested generations
+without a minimum edge floor.
 
-Add `--edge-profile parabolic` (or `spike`, `spikes-and-arcs`, or `puzzle`) to experiment with
-matching-edge profiles for any family. The default is `straight`; profiles can
-also be selected in the dashboard or saved in the config. See the
-[CLI contract](./docs/cli_and_config.md#matching-edge-experiments) for
-limitations and the earlier family-specific prototypes.
+Select matching-edge profiles in the dashboard or set the default in
+`config.py`. See the [profile contract](./docs/cli_and_config.md#matching-edge-experiments)
+for limitations.
 
 ### Dashboard
 
@@ -62,9 +57,7 @@ limitations and the earlier family-specific prototypes.
 uv run penroseparquetry-ui
 ```
 
-The local dashboard opens in a browser with built-in defaults. Pass
-`--preset path` to load a TOML preset (`.cfg` extension supported), or
-`--no-browser` to print the local URL instead. Stop the server with Ctrl+C.
+The local dashboard opens in a browser with built-in defaults. Stop the server with Ctrl+C.
 It listens only on `127.0.0.1`; keep it running while using the dashboard.
 
 Select **Generate** to start the preview. Subsequent edits regenerate it after a
@@ -95,7 +88,8 @@ Switching views fits the selected pattern to the preview window.
 **Save three SVGs** writes to the selected relative folder under the working
 directory, using the same filename templates as the CLI. Existing files with
 matching names are replaced after confirmation. **Download preset (.cfg)** exports
-the current settings as TOML without rewriting any existing source file.
+the current settings as TOML without rewriting any existing source file. Loading
+exported presets is deferred.
 Reset restores the settings loaded on startup; Restore defaults uses the CLI
 defaults. For safety, the dashboard requires a relative output folder inside
 the working directory; existing configurations with absolute output folders
@@ -105,7 +99,7 @@ must be changed to a relative folder before opening the dashboard.
 
 The default prefix is
 `[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]`.
-Override it with `--prefix` or the preset's `output.prefix`; see the
+Override it with `--prefix` or in `config.py`; see the
 [CLI contract](./docs/cli_and_config.md#output-contract) for available macros.
 Each successful run writes:
 

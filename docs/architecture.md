@@ -4,7 +4,7 @@
 
 The CLI and local browser dashboard share the same layout pipeline:
 
-1. The CLI or dashboard reads typed defaults plus an optional explicit preset and applies user-supplied settings.
+1. The CLI or dashboard reads defaults and applies user-supplied settings.
 2. `LayoutSpec` is assembled as the typed input contract.
 3. `build_layout` generates geometry and tiled pieces.
 4. SVG renderer functions produce in-memory SVG payloads; file-writer helpers persist them as output artifacts.
@@ -17,10 +17,12 @@ The CLI and local browser dashboard share the same layout pipeline:
   - tile generation orchestration (P1/P2/P3)
   - SVG rendering (in-memory) and SVG writing helpers
 - `src/penroseparquetry/config.py`
-  - shared typed settings, preset loading, and source resolution for CLI and dashboard
+  - shared application defaults, tile palette, and internal geometry limits
+- `src/penroseparquetry/settings.py`
+  - typed settings and source resolution for CLI and dashboard
   - conversion from validated settings to the core `LayoutSpec` input
 - `src/penroseparquetry/colors.py`
-  - canonical default tile palette shared by settings and layout defaults
+  - compatibility exports for the shared tile palette
 - `src/penroseparquetry/p3_tiling.py`
   - P3 marked-rhomb decomposition, rotation, and geometry checks
 - `src/penroseparquetry/p1_tiling.py`
@@ -73,9 +75,7 @@ Tests check rhomb geometry, vertex colors, matching arrow directions, shared
 edges, coverage, and overlap.
 
 The shared experimental profiles use the vertex and arrow markings to select
-complementary boundaries before validation and tile filtering. The older
-CLI-only P3 parabola uses different depths; see the
-[CLI contract](cli_and_config.md#p3-parabolic-edge-experiment).
+complementary boundaries before validation and tile filtering.
 
 ### P2 decomposition
 
@@ -117,7 +117,7 @@ complementary parabolic, triangular, mixed spike-and-arc, or puzzle-piece profil
 checks and tile filtering. One profile shape is selected for the whole pattern.
 It does not change the decomposition. The
 [CLI contract](cli_and_config.md#matching-edge-experiments) describes the
-shared CLI, preset and dashboard option and its limitations.
+shared dashboard and configured default and its limitations.
 
 ### Responsibilities and interface
 

@@ -10,7 +10,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
-from ..config import (
+from .. import config as defaults
+from ..settings import (
     default_settings,
     layout_spec_from_settings,
     resolve_filename_prefix,
@@ -27,21 +28,21 @@ from .settings import export_preset_text, output_directory, parse_settings, sett
 
 _LOG = logging.getLogger(__name__)
 _ASSETS = Path(__file__).parent / "assets"
-_MAX_BODY = 128 * 1024
+_MAX_BODY = defaults.DASHBOARD_MAX_BODY_BYTES
 
 
 class DashboardServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, root: Path, preset: Path | None, port: int = 0):
+    def __init__(self, root: Path, preset: Path | None, port: int = defaults.DASHBOARD_PORT):
         self.root = root.resolve()
         self.preset = preset
-        defaults = default_settings()
-        self.defaults = settings_from_spec(layout_spec_from_settings(defaults), defaults)
+        default_values = default_settings()
+        self.defaults = settings_from_spec(layout_spec_from_settings(default_values), default_values)
         self.loaded = settings_from_preset(self.preset)
         self.token = secrets.token_urlsafe(32)
         self.generation_lock = threading.Lock()
-        super().__init__(("127.0.0.1", port), DashboardHandler)
+        super().__init__((defaults.DASHBOARD_HOST, port), DashboardHandler)
 
 
 class DashboardHandler(BaseHTTPRequestHandler):
@@ -69,13 +70,13 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self._respond(status, json.dumps(data, allow_nan=False).encode("utf-8"), "application/json")
 
     def _host_allowed(self) -> bool:
-        return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
+        return self.headers.get("Host") == f"{defaults.DASHBOARD_HOST}:{self.server.server_port}"
 
     def _authorized(self) -> bool:
         return (
             self._host_allowed()
             and secrets.compare_digest(self.headers.get("X-Dashboard-Token", ""), self.server.token)
-            and self.headers.get("Origin") == f"http://127.0.0.1:{self.server.server_port}"
+            and self.headers.get("Origin") == f"http://{defaults.DASHBOARD_HOST}:{self.server.server_port}"
         )
 
     def do_GET(self) -> None:
@@ -119,7 +120,23 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     def _dispatch(self, data: object) -> dict[str, Any]:
         if self.path == "/api/bootstrap":
-            return {"loaded": self.server.loaded, "defaults": self.server.defaults}
+            return {
+                "loaded": self.server.loaded, "defaults": self.server.defaults,
+                "ui_config": {
+                    "preview_view": defaults.DEFAULT_PREVIEW_VIEW,
+                    "max_borders": defaults.MAX_BORDERS,
+                    "border_width": defaults.DEFAULT_BORDER_WIDTH,
+                    "border_color": defaults.DEFAULT_BORDER_COLOR,
+                    "debounce_ms": defaults.PREVIEW_DEBOUNCE_SECONDS * 1000,
+                    "zoom_in": defaults.PREVIEW_ZOOM_IN_FACTOR,
+                    "zoom_out": defaults.PREVIEW_ZOOM_OUT_FACTOR,
+                    "web_safe_levels": defaults.WEB_SAFE_LEVELS,
+                    "intensity_min": defaults.MIN_PARABOLIC_INTENSITY,
+                    "intensity_max": defaults.MAX_PARABOLIC_INTENSITY,
+                    "apex_min": defaults.MIN_PARABOLIC_APEX,
+                    "apex_max": defaults.MAX_PARABOLIC_APEX,
+                },
+            }
         values, spec = parse_settings(data)
         if self.path == "/api/convert-mm" or self.path == "/api/convert-in":
             units = "mm" if self.path.endswith("-mm") else "in"
@@ -164,23 +181,20 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Open the local Penrose dashboard")
-    parser.add_argument("--preset", type=Path, help="TOML preset file (.cfg extension supported)")
-    parser.add_argument("--port", type=int, default=0, help="Loopback port (default: automatic)")
-    parser.add_argument("--no-browser", action="store_true", help="Print the URL without opening a browser")
+    parser.add_argument("--port", type=int, default=defaults.DASHBOARD_PORT, help="Loopback port (default: automatic)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     try:
-        server = DashboardServer(Path.cwd(), args.preset, args.port)
+        server = DashboardServer(Path.cwd(), None, args.port)
     except (ValueError, argparse.ArgumentTypeError) as exc:
         _LOG.error("Validation: could not start dashboard: %s", exc)
         raise SystemExit(1) from exc
     except OSError as exc:
         _LOG.exception("Could not read dashboard configuration or start server")
         raise SystemExit(1) from exc
-    url = f"http://127.0.0.1:{server.server_port}/"
+    url = f"http://{defaults.DASHBOARD_HOST}:{server.server_port}/"
     print(f"Dashboard: {url}", flush=True)
-    if not args.no_browser:
-        webbrowser.open(url)
+    webbrowser.open(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

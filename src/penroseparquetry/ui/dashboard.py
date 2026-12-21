@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Literal
 
+from ..config import MAX_BORDERS
 from ..edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
 from ..layout import LayoutSpec, resolve_min_tile_edge, snap_websafe, validate_bleed_margin
 from ..p3_tiling import validate_color_priority
@@ -44,8 +45,8 @@ class DashboardState:
         if not isinstance(spec.ngen, int) or spec.ngen < 0:
             raise ValueError("Generations must be a non-negative integer")
         resolve_min_tile_edge(spec)
-        if len(spec.borders) > 3:
-            raise ValueError("Supports between 0 and 3 border bands")
+        if len(spec.borders) > MAX_BORDERS:
+            raise ValueError(f"Supports between 0 and {MAX_BORDERS} border bands")
         for border in spec.borders:
             if not math.isfinite(border.thickness) or border.thickness < 0:
                 raise ValueError("Border width must be finite and non-negative")

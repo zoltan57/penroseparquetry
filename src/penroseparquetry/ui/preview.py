@@ -5,6 +5,7 @@ from copy import deepcopy
 from dataclasses import dataclass
 from typing import Literal
 
+from ..config import PREVIEW_DEBOUNCE_SECONDS
 from ..layout import LayoutResult, LayoutSpec, build_layout, render_combined_preview_svg
 from .dashboard import DashboardState
 
@@ -32,7 +33,7 @@ def render_preview(request: PreviewRequest) -> PreviewImage:
 class PreviewService:
     """Coordinate requests on one UI thread; the caller owns timers and workers."""
 
-    def __init__(self, debounce_seconds: float = 0.3) -> None:
+    def __init__(self, debounce_seconds: float = PREVIEW_DEBOUNCE_SECONDS) -> None:
         if not math.isfinite(debounce_seconds) or debounce_seconds < 0:
             raise ValueError("Debounce duration must be finite and non-negative")
         self.debounce_seconds = debounce_seconds

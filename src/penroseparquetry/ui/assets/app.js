@@ -18,7 +18,7 @@ const colorDefinitions = [
   ["P1", "pentagon_c_color", "Pentagon C"], ["P1", "star_color", "Star"],
   ["P1", "boat_color", "Boat"], ["P1", "diamond_color", "Diamond"],
 ];
-let loaded, defaults, currentUnits, timer, lastSettings, lastPreviews, baseView, view;
+let loaded, defaults, uiConfig, currentUnits, timer, lastSettings, lastPreviews, baseView, view;
 let enabled = false, running = false, queued = false, converting = false, revision = 0;
 
 async function request(path, data) {
@@ -59,10 +59,12 @@ function colorRow(name, label, family) {
       return;
     }
     picker.value = "#" + cleaned;
-    const snapped = "#" + [0, 2, 4].map(i =>
-      (Math.round(parseInt(cleaned.slice(i, i + 2), 16) / 51) * 51)
-        .toString(16).padStart(2, "0")
-    ).join("").toUpperCase();
+    const snapped = "#" + [0, 2, 4].map(i => {
+      const value = parseInt(cleaned.slice(i, i + 2), 16);
+      return uiConfig.web_safe_levels.reduce((closest, level) =>
+        Math.abs(level - value) < Math.abs(closest - value) ? level : closest
+      ).toString(16).padStart(2, "0");
+    }).join("").toUpperCase();
     swatch.style.backgroundColor = snapped;
     swatch.title = `Resulting color: ${snapped}`;
     swatch.setAttribute("aria-label", `Resulting color: ${snapped}`);
@@ -81,26 +83,28 @@ for (const [family, key, label] of colorDefinitions) {
   if (key.startsWith("vertex_")) row.dataset.colorRule = "vertex";
   document.querySelector("#colors").append(row);
 }
-for (let index = 0; index < 3; index++) {
-  const row = document.createElement("div");
-  row.className = "border-row";
-  const label = document.createElement("label");
-  label.className = "inline";
-  const enabledInput = document.createElement("input");
-  enabledInput.type = "checkbox";
-  enabledInput.name = `border_enabled_${index}`;
-  label.append(enabledInput, ` Border ${index + 1}`);
-  const fields = document.createElement("div");
-  fields.className = "grid two";
-  const widthLabel = document.createElement("label");
-  widthLabel.textContent = "Width";
-  const width = document.createElement("input");
-  width.type = "number"; width.step = "any"; width.min = "0";
-  width.name = `border_width_${index}`;
-  widthLabel.append(width);
-  fields.append(widthLabel);
-  row.append(label, fields, colorRow(`border_color_${index}`, "Color"));
-  document.querySelector("#borders").append(row);
+function createBorderControls() {
+  for (let index = 0; index < uiConfig.max_borders; index++) {
+    const row = document.createElement("div");
+    row.className = "border-row";
+    const label = document.createElement("label");
+    label.className = "inline";
+    const enabledInput = document.createElement("input");
+    enabledInput.type = "checkbox";
+    enabledInput.name = `border_enabled_${index}`;
+    label.append(enabledInput, ` Border ${index + 1}`);
+    const fields = document.createElement("div");
+    fields.className = "grid two";
+    const widthLabel = document.createElement("label");
+    widthLabel.textContent = "Width";
+    const width = document.createElement("input");
+    width.type = "number"; width.step = "any"; width.min = "0";
+    width.name = `border_width_${index}`;
+    widthLabel.append(width);
+    fields.append(widthLabel);
+    row.append(label, fields, colorRow(`border_color_${index}`, "Color"));
+    document.querySelector("#borders").append(row);
+  }
 }
 
 function refreshControls() {
@@ -120,7 +124,7 @@ function refreshControls() {
       || (row.dataset.colorRule && !form.elements[`p3_${row.dataset.colorRule}_highlight`].checked)
     );
   }
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < uiConfig.max_borders; i++) {
     const row = document.querySelectorAll(".border-row")[i];
     const on = form.elements[`border_enabled_${i}`].checked;
     for (const input of row.querySelectorAll("input:not([type=checkbox])")) input.disabled = !on;
@@ -139,11 +143,11 @@ function setSettings(data) {
   currentUnits = data.units;
   document.querySelector("#parabolic-slider").value = data.parabolic_intensity;
   document.querySelector("#parabolic-apex-slider").value = data.parabolic_apex;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < uiConfig.max_borders; i++) {
     const border = data.borders[i];
     form.elements[`border_enabled_${i}`].checked = Boolean(border);
-    form.elements[`border_width_${i}`].value = border?.thickness ?? 0;
-    form.elements[`border_color_${i}`].value = border?.color ?? "#003300";
+    form.elements[`border_width_${i}`].value = border?.thickness ?? uiConfig.border_width;
+    form.elements[`border_color_${i}`].value = border?.color ?? uiConfig.border_color;
   }
   for (const row of document.querySelectorAll(".color-row")) row.updateColor();
   document.querySelector("#out-dir").value = data.out_dir;
@@ -180,7 +184,7 @@ function collect() {
     prefix: document.querySelector("#prefix").value,
   };
   for (const [, key] of colorDefinitions) data[key] = form.elements[key].value;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < uiConfig.max_borders; i++) {
     if (form.elements[`border_enabled_${i}`].checked) {
       data.borders.push({thickness: number(`border_width_${i}`), color: form.elements[`border_color_${i}`].value});
     }
@@ -194,7 +198,7 @@ function invalidate() {
   if (!enabled || converting) return;
   status.textContent = "Waiting for edits to stop…";
   clearTimeout(timer);
-  timer = setTimeout(queuePreview, 300);
+  timer = setTimeout(queuePreview, uiConfig.debounce_ms);
 }
 
 function queuePreview() {
@@ -342,10 +346,10 @@ function zoom(factor) {
   view[2] = width; view[3] = height;
   updateView();
 }
-document.querySelector("#zoom-in").addEventListener("click", () => zoom(0.8));
-document.querySelector("#zoom-out").addEventListener("click", () => zoom(1.25));
+document.querySelector("#zoom-in").addEventListener("click", () => { if (uiConfig) zoom(uiConfig.zoom_in); });
+document.querySelector("#zoom-out").addEventListener("click", () => { if (uiConfig) zoom(uiConfig.zoom_out); });
 document.querySelector("#zoom-reset").addEventListener("click", () => { if (baseView) { view = [...baseView]; updateView(); } });
-preview.addEventListener("wheel", event => { if (view) { event.preventDefault(); zoom(event.deltaY < 0 ? 0.8 : 1.25); } }, {passive: false});
+preview.addEventListener("wheel", event => { if (view) { event.preventDefault(); zoom(event.deltaY < 0 ? uiConfig.zoom_in : uiConfig.zoom_out); } }, {passive: false});
 let drag;
 preview.addEventListener("pointerdown", event => {
   if (!view) return;
@@ -367,5 +371,21 @@ preview.addEventListener("pointercancel", () => { drag = null; });
 request("/api/bootstrap", {}).then(data => {
   loaded = data.loaded;
   defaults = data.defaults;
+  uiConfig = data.ui_config;
+  createBorderControls();
+  document.querySelector("#border-hint").textContent = `Outer to inner; enable up to ${uiConfig.max_borders} bands.`;
+  for (const [selectors, min, max] of [
+    ['[name="parabolic_intensity"], #parabolic-slider', uiConfig.intensity_min, uiConfig.intensity_max],
+    ['[name="parabolic_apex"], #parabolic-apex-slider', uiConfig.apex_min, uiConfig.apex_max],
+  ]) {
+    for (const input of document.querySelectorAll(selectors)) {
+      input.min = min;
+      input.max = max;
+    }
+  }
+  const initialView = previewOptions.querySelector(`input[value="${CSS.escape(uiConfig.preview_view)}"]`);
+  if (!initialView) throw new Error("Invalid configured preview view");
+  initialView.checked = true;
   setSettings(structuredClone(loaded));
+  document.querySelector('aside[aria-label="Design controls"]').inert = false;
 }).catch(error => { status.textContent = error.message; });

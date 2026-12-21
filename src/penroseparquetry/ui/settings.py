@@ -6,8 +6,8 @@ from typing import Any
 
 import tomli_w
 
-from ..colors import P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
-from ..config import (
+from ..config import MAX_BORDERS, P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
+from ..settings import (
     ParquetryPreset,
     default_settings,
     layout_spec_from_settings,
@@ -92,8 +92,8 @@ def parse_settings(data: object) -> tuple[dict[str, Any], LayoutSpec]:
             raise ValueError("Generations must be a non-negative integer")
         values["ngen"] = ngen
         borders = data["borders"]
-        if not isinstance(borders, list) or len(borders) > 3:
-            raise ValueError("Supports between 0 and 3 border bands")
+        if not isinstance(borders, list) or len(borders) > MAX_BORDERS:
+            raise ValueError(f"Supports between 0 and {MAX_BORDERS} border bands")
         values["borders"] = []
         for border in borders:
             if not isinstance(border, dict) or isinstance(border.get("thickness"), bool):

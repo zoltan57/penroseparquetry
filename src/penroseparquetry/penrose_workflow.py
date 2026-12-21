@@ -12,11 +12,12 @@ from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 from shapely.ops import unary_union
 
+from . import config as defaults
 
 _Tile = TypeVar("_Tile")
 _Assessment = TypeVar("_Assessment")
 _ORIGIN = Point(0, 0)
-_GRID = 1e-9
+_GRID = defaults.COORDINATE_GRID_RATIO
 
 
 @dataclass(frozen=True)
@@ -28,8 +29,8 @@ class PenroseRequest:
     rotation_deg: float
 
     def validate(self) -> None:
-        if not math.isfinite(self.min_edge) or self.min_edge <= 0:
-            raise ValueError("min_tile_edge must be finite and positive")
+        if not math.isfinite(self.min_edge) or self.min_edge < 0:
+            raise ValueError("min_tile_edge must be finite and non-negative")
         if not math.isfinite(self.target_radius) or self.target_radius <= 0:
             raise ValueError("target_radius must be finite and positive")
         if not math.isfinite(self.rotation_deg):
@@ -45,7 +46,10 @@ def validated_coverage(polygons: list[Polygon], edge: float, family: str) -> Bas
     if any(polygon.is_empty or not polygon.is_valid for polygon in polygons):
         raise ValueError(f"{family} decomposition produced invalid tile geometry")
     coverage = unary_union(polygons)
-    tolerance = max(edge * edge * 1e-8, coverage.area * 1e-10)
+    tolerance = max(
+        edge * edge * defaults.COVERAGE_AREA_TOLERANCE,
+        coverage.area * defaults.OVERLAP_AREA_TOLERANCE,
+    )
     if sum(polygon.area for polygon in polygons) - coverage.area > tolerance:
         raise ValueError(f"{family} decomposition produced overlapping tiles")
     return coverage
@@ -76,12 +80,13 @@ def generate_half_tile_patch(
 ) -> PenroseResult:
     """Run the common P2/P3 workflow, retaining family-specific decomposition."""
     request.validate()
-    min_edge = request.min_edge
+    has_min_edge = request.min_edge > 0
+    min_edge = request.min_edge if has_min_edge else 1.0
     if min_edge * _GRID == 0 or min_edge * min_edge == 0 or not math.isfinite(min_edge * min_edge):
         raise ValueError(f"{family} tile edge is outside the supported numeric range")
 
     tiles = make_seed(request.seed_kind)
-    radius = request.target_radius / math.cos(math.pi / 256)
+    radius = request.target_radius / math.cos(math.pi / (4 * defaults.COVERAGE_QUAD_SEGMENTS))
     normalized_radius = radius / min_edge
     if not math.isfinite(normalized_radius):
         raise ValueError(f"{family} layout is outside the supported numeric range")
@@ -93,16 +98,17 @@ def generate_half_tile_patch(
         inradius = coverage.boundary.distance(_ORIGIN)
         if inradius <= 0:
             raise ValueError(f"{family} decomposition has no covered area around the origin")
-        return inradius >= normalized_radius, inradius
+        return has_min_edge and inradius >= normalized_radius, inradius
 
     tiles, inradius, generations = grow_patch(tiles, request.ngen, assess, decompose)
-    edge = min_edge * max(1.0, normalized_radius / inradius * (1 + 1e-8))
+    scale = normalized_radius / inradius * (1 + defaults.COVERAGE_SCALE_MARGIN)
+    edge = min_edge * (max(1.0, scale) if has_min_edge else scale)
     if not math.isfinite(edge * edge):
         raise ValueError(f"{family} layout is outside the supported numeric range")
     rotation = cmath.exp(1j * math.radians(request.rotation_deg % 360))
     polygons = polygons_for(tiles, edge, rotation)
     coverage = validated_coverage(polygons, edge, family)
-    target = _ORIGIN.buffer(radius, quad_segs=64)
-    if target.difference(coverage).area > edge * edge * 1e-8:
+    target = _ORIGIN.buffer(radius, quad_segs=defaults.COVERAGE_QUAD_SEGMENTS)
+    if target.difference(coverage).area > edge * edge * defaults.COVERAGE_AREA_TOLERANCE:
         raise ValueError(f"{family} decomposition could not cover the requested region")
     return [(tile_kind(tile), polygon) for tile, polygon in zip(tiles, polygons)], edge, generations

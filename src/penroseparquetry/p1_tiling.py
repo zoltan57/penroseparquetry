@@ -12,6 +12,7 @@ from shapely.errors import GEOSException
 from shapely.geometry import Point, Polygon
 from shapely.geometry.base import BaseGeometry
 
+from . import config as defaults
 from .edge_profiles import PROFILE_KINDS, ProfileKind, profiled_edge as _profiled_edge
 from .edge_profiles import validate_parabolic_apex, validate_parabolic_intensity
 from .penrose_workflow import PenroseRequest, grow_patch, validated_coverage
@@ -55,7 +56,7 @@ _BOAT = (
     _STAR[9],
 )
 
-_MAX_TILES = 20_000
+_MAX_TILES = defaults.MAX_TILES
 _CHILD_COUNTS = {
     "p1_pentagon_a": 6,
     "p1_pentagon_b": 7,
@@ -106,7 +107,7 @@ def _validate_shape(vertices: tuple[complex, ...], prototype: tuple[complex, ...
     if length == 0:
         raise ValueError(f"P1 {name} edge length must be positive")
     expected = _place_on_edge(prototype, 0, vertices[0], vertices[1])
-    if any(abs(actual - wanted) > length * 1e-8 for actual, wanted in zip(vertices, expected)):
+    if any(abs(actual - wanted) > length * defaults.VERTEX_TOLERANCE for actual, wanted in zip(vertices, expected)):
         raise ValueError(f"P1 {name} vertices must form a counterclockwise P1 {name}")
     return edge / (prototype[1] - prototype[0])
 
@@ -142,7 +143,7 @@ def decompose_pentagon(
     for _ in range(3):
         edge *= _TURN
         expected.append(expected[-1] + edge)
-    tolerance = length * 1e-8
+    tolerance = length * defaults.VERTEX_TOLERANCE
     if any(abs(actual - wanted) > tolerance for actual, wanted in zip(vertices, expected)):
         raise ValueError("P1 pentagon vertices must form a regular counterclockwise pentagon")
 
@@ -230,19 +231,19 @@ def generate_p1(
     min_edge: float,
     target_radius: float,
     ngen: int,
-    seed_kind: str = "star",
-    rotation_deg: float = 0.0,
+    seed_kind: str = defaults.DEFAULT_SEED,
+    rotation_deg: float = defaults.DEFAULT_ROTATION_DEGREES,
     *,
     profiled: bool = False,
-    profile_kind: ProfileKind = "spike",
-    parabolic_intensity: float = 100.0,
-    parabolic_apex: float = 30.0,
+    profile_kind: ProfileKind = defaults.API_P1_PROFILE_KIND,
+    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
+    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole P1 tiles covering a disk centered at the origin.
 
     The returned generation count is the number of phi-squared decomposition
     steps, capped when the minimum edge is reached. Polygon coordinates are
-    rounded on a grid of 1e-9 times the tile edge.
+    rounded on the configured precision grid relative to the tile edge.
     """
     PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg).validate()
     if profile_kind not in PROFILE_KINDS:
@@ -250,15 +251,16 @@ def generate_p1(
     validate_parabolic_intensity(parabolic_intensity)
     validate_parabolic_apex(parabolic_apex)
 
-    side = min_edge
-    grid = side * 1e-9
+    has_min_edge = min_edge > 0
+    side = min_edge if has_min_edge else 1.0
+    grid = side * defaults.COORDINATE_GRID_RATIO
     if grid == 0 or not math.isfinite(side * side):
         raise ValueError("P1 tile edge is outside the supported numeric range")
     tiles = (make_seed(seed_kind, side),)
     rotation = cmath.exp(1j * math.radians(rotation_deg % 360))
 
     # Circumscribe the requested disk rather than inscribing it with chords.
-    quad_segments = 64
+    quad_segments = defaults.COVERAGE_QUAD_SEGMENTS
     radius = target_radius / math.cos(math.pi / (4 * quad_segments))
     if not math.isfinite(radius):
         raise ValueError("target_radius is outside the supported numeric range")
@@ -292,7 +294,7 @@ def generate_p1(
                     "Parabolic edges intersect; adjust the apex or move intensity toward 0%"
                 ) from exc
         coverage = validated_coverage(polygons, side, "P1")
-        return target.difference(coverage).area <= side * side * 1e-8, (polygons, coverage)
+        return has_min_edge and target.difference(coverage).area <= side * side * defaults.COVERAGE_AREA_TOLERANCE, (polygons, coverage)
 
     def refine(patch: tuple[MarkedTile, ...]) -> tuple[MarkedTile, ...]:
         child_count = sum(_CHILD_COUNTS[tile.tile_type] for tile in patch)
@@ -308,23 +310,23 @@ def generate_p1(
         return tuple(child for parent in enlarged for child in decompose(parent))
 
     tiles, (polygons, coverage), generations = grow_patch(tiles, ngen, assess, refine)
-    if target.difference(coverage).area > side * side * 1e-8:
+    if not has_min_edge or target.difference(coverage).area > side * side * defaults.COVERAGE_AREA_TOLERANCE:
         if not coverage.covers(Point(0, 0)):
             raise ValueError("P1 decomposition could not cover the requested region")
         inradius = coverage.boundary.distance(Point(0, 0))
         if inradius <= 0:
             raise ValueError("P1 decomposition has no covered area around the origin")
-        factor = radius / inradius * (1 + 1e-8)
+        factor = radius / inradius * (1 + defaults.COVERAGE_SCALE_MARGIN)
         scaled_side = side * factor
         if not math.isfinite(factor) or not math.isfinite(scaled_side * scaled_side):
             raise ValueError("P1 layout is outside the supported numeric range")
         side = scaled_side
-        grid = side * 1e-9
+        grid = side * defaults.COORDINATE_GRID_RATIO
         tiles = tuple(
             MarkedTile(tile.tile_type, tuple(vertex * factor for vertex in tile.vertices), tile.edge_labels)
             for tile in tiles
         )
-        covered, (polygons, _) = assess(tiles)
-        if not covered:
+        _, (polygons, coverage) = assess(tiles)
+        if target.difference(coverage).area > side * side * defaults.COVERAGE_AREA_TOLERANCE:
             raise ValueError("P1 decomposition could not cover the requested region")
     return [(tile.tile_type, poly) for tile, poly in zip(tiles, polygons)], side, generations

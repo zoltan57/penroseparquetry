@@ -2,13 +2,13 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from .config import (
+from .config import MAX_BORDERS
+from .settings import (
     default_settings,
     layout_spec_from_settings,
     resolve_output_prefix,
     resolve_settings,
 )
-from .edge_profiles import PROFILE_KINDS
 from .layout import (
     BorderBand,
     build_layout,
@@ -56,9 +56,6 @@ def _build_cli_overrides(args: argparse.Namespace) -> dict[str, Any]:
         "ngen": ("layout", "ngen"),
         "min_tile_edge": ("layout", "min_tile_edge"),
         "seed": ("layout", "seed"),
-        "rotate": ("layout", "rotate"),
-        "parabolic_intensity": ("layout", "parabolic_intensity"),
-        "parabolic_apex": ("layout", "parabolic_apex"),
         "thick_color": ("p3", "thick_color"),
         "thin_color": ("p3", "thin_color"),
         "p3_sun_highlight": ("p3", "sun_highlight"),
@@ -99,22 +96,12 @@ def _build_cli_overrides(args: argparse.Namespace) -> dict[str, Any]:
             ("layout", "borders"),
             [{"thickness": border.thickness, "color": border.color} for border in args.border],
         )
-    if args.edge_profile is not None:
-        _set_path(overrides, ("layout", "edge_profile"), args.edge_profile)
-    elif args.p3_parabolic or args.p1_profiled is not None:
-        _set_path(overrides, ("layout", "edge_profile"), "straight")
     return overrides
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Generate Penrose parquetry veneer SVGs using typed defaults and explicit TOML presets."
-    )
-    parser.add_argument(
-        "--preset",
-        type=Path,
-        default=None,
-        help="Path to a TOML preset (.cfg extension supported)",
+        description="Generate Penrose parquetry veneer SVGs using configured defaults."
     )
     parser.add_argument(
         "--tiling-family",
@@ -151,13 +138,13 @@ def build_parser() -> argparse.ArgumentParser:
         action="append",
         type=parse_border,
         default=argparse.SUPPRESS,
-        help="Border band as 'thickness:hex_color' (repeat up to 3 times, outer to inner)",
+        help=f"Border band as 'thickness:hex_color' (repeat up to {MAX_BORDERS} times, outer to inner)",
     )
     parser.add_argument(
         "--no-borders",
         action="store_true",
         default=False,
-        help="Override preset/defaults to use 0 border bands",
+        help="Override defaults to use 0 border bands",
     )
     parser.add_argument(
         "--bleed",
@@ -183,43 +170,6 @@ def build_parser() -> argparse.ArgumentParser:
         choices=["star", "sun"],
         default=argparse.SUPPRESS,
         help="Centered seed motif (star or sun)",
-    )
-    parser.add_argument(
-        "--rotate",
-        type=float,
-        default=argparse.SUPPRESS,
-        help="Pattern rotation in degrees",
-    )
-    profiles = parser.add_mutually_exclusive_group()
-    profiles.add_argument(
-        "--p3-parabolic",
-        action="store_true",
-        help="Experiment with parabolic P3 tile edges (P3 only)",
-    )
-    profiles.add_argument(
-        "--p1-profiled",
-        nargs="?",
-        choices=("parabolic", "spike", "puzzle"),
-        const="spike",
-        default=None,
-        help="Experiment with P1 edge profiles (default: spike; P1 only)",
-    )
-    profiles.add_argument(
-        "--edge-profile",
-        choices=("straight", *PROFILE_KINDS),
-        help="Edge profile for any tiling family (default: straight)",
-    )
-    parser.add_argument(
-        "--parabolic-intensity",
-        type=float,
-        default=argparse.SUPPRESS,
-        help="Signed parabolic edge depth as a percentage of the default (-225 to 225; 0 is straight)",
-    )
-    parser.add_argument(
-        "--parabolic-apex",
-        type=float,
-        default=argparse.SUPPRESS,
-        help="Parabolic apex position as a percentage of the edge (25-75)",
     )
     parser.add_argument(
         "--thick-color",
@@ -326,11 +276,8 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        merged = resolve_settings(args.preset, _build_cli_overrides(args))
+        merged = resolve_settings(None, _build_cli_overrides(args))
         spec = layout_spec_from_settings(merged)
-        spec.p3_parabolic = args.p3_parabolic
-        spec.p1_profiled = args.p1_profiled is not None
-        spec.p1_profile_kind = args.p1_profiled or "spike"
         units = spec.units
         prefix = resolve_output_prefix(
             str(merged["prefix"]) if merged["prefix"] is not None else default_settings()["prefix"],

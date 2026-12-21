@@ -11,6 +11,7 @@ from shapely import set_precision
 from shapely.errors import GEOSException
 from shapely.geometry import Polygon
 
+from . import config as defaults
 from .edge_profiles import (
     PROFILE_KINDS, ProfileKind, profiled_edge, validate_parabolic_apex, validate_parabolic_intensity,
 )
@@ -18,8 +19,8 @@ from .penrose_workflow import PenroseRequest, generate_half_tile_patch
 
 
 _PHI = (1 + math.sqrt(5)) / 2
-_MAX_TILES = 20_000
-_GRID = 1e-9
+_MAX_TILES = defaults.MAX_TILES
+_GRID = defaults.COORDINATE_GRID_RATIO
 TileKind = Literal["p2_kite", "p2_dart"]
 
 
@@ -71,7 +72,10 @@ def _decompose_half(tile: _Tile, wing: complex) -> tuple[_Tile, ...]:
 
 def _tile_key(tile: _Tile) -> tuple[TileKind, tuple[tuple[float, float], ...]]:
     """Identify completed tiles shared by adjacent half-tile patches."""
-    vertices = tuple(sorted((round(point.real, 7), round(point.imag, 7)) for point in tile.vertices()))
+    vertices = tuple(sorted(
+        (round(point.real, defaults.TILE_KEY_DECIMALS), round(point.imag, defaults.TILE_KEY_DECIMALS))
+        for point in tile.vertices()
+    ))
     return tile.kind, vertices
 
 
@@ -84,7 +88,7 @@ def _inflate(tiles: list[_Tile]) -> list[_Tile]:
                 children.setdefault(_tile_key(child), child)
                 if len(children) > _MAX_TILES:
                     raise ValueError(
-                        "P2 requested generations require more than 20000 tiles; "
+                        f"P2 requested generations require more than {_MAX_TILES} tiles; "
                         "increase min_tile_edge, reduce ngen, or reduce the layout size"
                     )
     return list(children.values())
@@ -101,8 +105,8 @@ def _polygons(tiles: list[_Tile], edge: float, rotation: complex) -> list[Polygo
 
 def _profiled_edges(
     tile: _Tile, edge: float, rotation: complex, profile_kind: ProfileKind,
-    parabolic_intensity: float = 100.0,
-    parabolic_apex: float = 30.0,
+    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
+    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
 ) -> tuple[tuple[complex, ...], ...]:
     vertices = tile.vertices()
     result = []
@@ -147,12 +151,12 @@ def generate_p2(
     min_edge: float,
     target_radius: float,
     ngen: int,
-    seed_kind: str = "star",
-    rotation_deg: float = 0.0,
+    seed_kind: str = defaults.DEFAULT_SEED,
+    rotation_deg: float = defaults.DEFAULT_ROTATION_DEGREES,
     *,
     profile_kind: ProfileKind | None = None,
-    parabolic_intensity: float = 100.0,
-    parabolic_apex: float = 30.0,
+    parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY,
+    parabolic_apex: float = defaults.API_PARABOLIC_APEX,
 ) -> tuple[list[tuple[str, Polygon]], float, int]:
     """Generate whole kites and darts covering a disk centered at the origin.
 

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 from xml.etree import ElementTree
 
-from penroseparquetry.config import load_preset
+from penroseparquetry.settings import load_preset
 from penroseparquetry.ui.server import DashboardHandler, DashboardServer
 from penroseparquetry.ui.settings import settings_from_preset
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from penroseparquetry.colors import DEFAULT_TILE_COLORS
-from penroseparquetry.config import (
+from penroseparquetry.settings import (
     ParquetryPreset,
     default_settings,
     layout_spec_from_settings,
@@ -35,9 +35,9 @@ class ConfigurationTests(unittest.TestCase):
                 preset_only = load_preset(preset)
 
         self.assertEqual(settings["width"], 120)
-        self.assertEqual(settings["height"], 70)
+        self.assertIsNone(settings["height"])
         self.assertEqual(settings["thick_color"], "#663300")
-        self.assertEqual(settings["thin_color"], "#123456")
+        self.assertEqual(settings["thin_color"], "#FFFF00")
         self.assertEqual(preset_only["width"], 90)
         self.assertEqual(preset_only["height"], None)
 
