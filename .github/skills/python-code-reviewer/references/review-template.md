@@ -3,8 +3,8 @@
 Use this template for reviews of this Penrose parquetry repository. It adapts a
 review format from another project; its examples and findings are not evidence
 about this codebase. Replace bracketed prompts, remove instructional notes, and
-retain every numbered section. This is a verification preface plus ten numbered
-review sections.
+retain Section 0 plus Sections 1–10. Section 0 is a verification preface; there
+are ten numbered review sections.
 
 ---
 
@@ -14,7 +14,10 @@ review sections.
 
 **Review Date:** `[YYYY-MM-DD]`
 
-**Canonical Baseline:** `README.md`, `docs/index.md`, `docs/requirements.md`, `docs/architecture.md`, and relevant contract docs
+**Canonical Baseline:** `README.md`, `docs/index.md`, `docs/requirements.md`, `docs/architecture.md`, and contract docs relevant to the review scope
+
+If an expected baseline document is absent, record it as not found/unverified.
+Do not block the review or infer the missing document's contents.
 
 ---
 
@@ -56,6 +59,29 @@ design proposal as an existing implementation contract.
 Group findings under **Critical**, **High**, **Medium**, and **Low**. Write
 “None” for a severity with no substantiated findings.
 
+Apply these severity levels consistently:
+
+- **Critical:** A broadly reachable defect risks severe security/privacy impact,
+  destructive data loss, or materially corrupted output with no practical
+  mitigation.
+- **High:** A reachable defect breaks an important supported contract or can
+  produce materially incorrect geometry/output for a common supported use.
+- **Medium:** A material defect is limited to narrower inputs or has a workable
+  mitigation, or a latent risk has a concrete, plausible activation condition.
+- **Low:** A limited usability, documentation, or maintainability issue with no
+  demonstrated material effect on generated geometry or output.
+
+Reachability describes whether and how the issue can occur:
+
+- **Live:** Reached through an ordinary supported path now.
+- **Conditional:** Reached now only when a specific input, configuration, or
+  environment condition is met; name that condition.
+- **Latent:** Not reached in the current supported workflow, but a specific
+  plausible future change would activate it.
+- **Not reachable:** The candidate was checked and disproved. Do not list it as
+  a confirmed finding; mention it only when documenting resolution of a
+  previously raised concern.
+
 Use this format for each finding:
 
 ### [SEVERITY-ID] Concise, concrete finding
@@ -72,6 +98,8 @@ Use this format for each finding:
 
 Do not elevate speculative risks. Label a latent risk with the concrete change
 that would make it reachable. Avoid duplicating one issue across severities.
+Missing evidence is **Not verified**, not a pass. A mismatch between
+implementation and a documented contract is drift, not N/A.
 
 ## 4. Architectural Drift and Gap Analysis
 
@@ -104,8 +132,10 @@ Report only areas material to the requested scope. For this project, consider:
   coverage, tolerances, and family-specific matching behavior.
 - **Settings and CLI:** input types/ranges, defaults, preset/environment
   resolution, validation boundaries, and user-facing errors.
-- **SVG and filesystem output:** in-memory rendering, file naming, three-output
-  contract, parseability, and failure behavior.
+- **SVG and filesystem output:** in-memory rendering, file naming, the
+  documented three-output contract, parseability, and failure behavior. If the
+  implementation diverges, report contract drift; use N/A only when the
+  requested review scope excludes output behavior.
 - **Dashboard/UI:** shared core usage, input conversion, preview lifecycle,
   output-path boundaries, and user-safe error handling.
 
@@ -165,7 +195,7 @@ test into a pass.
 | 2 | Deterministic output for fixed inputs | `[Pass/Fail/Not verified]` | `[evidence]` |
 | 3 | Geometry safety: polygon validity, empty filtering, intersections/overlap, and coverage where applicable | `[Pass/Fail/Not verified]` | `[evidence]` |
 | 4 | Output contract: expected SVG artifacts, parseability, and filename/naming behavior | `[Pass/Fail/Not verified]` | `[evidence]` |
-| 5 | UI layering: dashboard delegates to shared core logic rather than duplicating geometry | `[Pass/Fail/Not verified]` | `[evidence]` |
+| 5 | Existing dashboard layering: UI delegates to shared core logic rather than duplicating geometry | `[Pass/Fail/Not verified]` | `[evidence]` |
 
 ## Appendix B — Provenance and Evidence Notes (When Applicable)
 
