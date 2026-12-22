@@ -1,9 +1,13 @@
+import base64
+import binascii
 import http.client
 import json
 import socket
+import struct
 import tempfile
 import threading
 import unittest
+import zlib
 from pathlib import Path
 from xml.etree import ElementTree
 
@@ -44,6 +48,23 @@ class DashboardServerTests(unittest.TestCase):
                     "Content-Type": "application/json",
                     "Origin": self.origin if origin is None else origin,
                     "X-Dashboard-Token": self.server.token if token is None else token,
+                },
+            )
+            response = connection.getresponse()
+            return response.status, json.loads(response.read())
+        finally:
+            connection.close()
+
+    def post_binary(self, endpoint, data, content_type, *, origin=None, token=None, folder="images"):
+        connection = http.client.HTTPConnection("127.0.0.1", self.server.server_port, timeout=30)
+        try:
+            connection.request(
+                "POST", endpoint, body=data,
+                headers={
+                    "Content-Type": content_type,
+                    "Origin": self.origin if origin is None else origin,
+                    "X-Dashboard-Token": self.server.token if token is None else token,
+                    "X-Output-Directory-Base64": base64.b64encode(folder.encode()).decode("ascii"),
                 },
             )
             response = connection.getresponse()
@@ -148,17 +169,46 @@ class DashboardServerTests(unittest.TestCase):
             encoding="utf-8",
         )
         settings = settings_from_preset(self.preset)
-        self.assertEqual(settings["thick_color"], "#abcdef")
+        self.assertEqual(settings["thick_color"], "#ABCDEF")
         self.assertEqual(settings["borders"][0]["color"], "#8B4513")
         settings["thin_color"] = "808080"
         status, preview = self.post("/api/preview", settings)
         self.assertEqual(status, 200, preview)
-        self.assertIn('fill="#99CCFF"', preview["svg"])
-        self.assertIn('fill="#999999"', preview["svg"])
+        self.assertIn('fill="#ABCDEF"', preview["svg"])
+        self.assertIn('fill="#808080"', preview["svg"])
+        self.assertIn('fill="#8B4513"', preview["svg"])
         exported = self._exported_settings(settings)
-        self.assertEqual(exported["thick_color"], "#abcdef")
+        self.assertEqual(exported["thick_color"], "#ABCDEF")
         self.assertEqual(exported["thin_color"], "#808080")
         self.assertEqual(exported["borders"][0].color, "#8B4513")
+
+    def test_png_export_saves_only_valid_png_payloads(self):
+        def chunk(name, content):
+            payload = name + content
+            return struct.pack(">I", len(content)) + payload + struct.pack(
+                ">I", binascii.crc32(payload) & 0xFFFFFFFF
+            )
+
+        png = (
+            b"\x89PNG\r\n\x1a\n"
+            + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00"))
+            + chunk(b"IEND", b"")
+        )
+        folder = "images ü"
+        status, saved = self.post_binary("/api/save-png", png, "image/png", folder=folder)
+        self.assertEqual(status, 200, saved)
+        self.assertRegex(saved["id"], r"^[A-Z0-9]{8}$")
+        self.assertEqual((self.root / folder / f"{saved['id']}.png").read_bytes(), png)
+        self.assertEqual(
+            self.post_binary("/api/save-png", b"not a PNG", "image/png")[0], 400
+        )
+        self.assertEqual(
+            self.post_binary("/api/save-png", png[:-1], "image/png")[0], 400
+        )
+        self.assertEqual(
+            self.post_binary("/api/save-png", png, "image/png", folder="../outside")[0], 400
+        )
 
     def test_rejects_bad_input_paths_and_cross_origin_requests(self):
         settings = self.post("/api/bootstrap", {})[1]["loaded"]

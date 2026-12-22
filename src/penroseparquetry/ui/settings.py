@@ -28,7 +28,7 @@ def _normalize_color(color: str) -> str:
     cleaned = color.strip().lstrip("#")
     if not re.fullmatch(r"[0-9a-fA-F]{6}", cleaned):
         raise ValueError("Colors must be six-digit hex values, such as #003366")
-    return f"#{cleaned}"
+    return f"#{cleaned.upper()}"
 
 
 def settings_from_preset(path: Path | None, output_folder: str | None = None) -> dict[str, Any]:

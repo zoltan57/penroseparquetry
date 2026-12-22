@@ -34,6 +34,18 @@
   zero when the minimum is omitted; direct `LayoutSpec` callers must supply it.
 - up to 3 border entries, each with a finite, non-negative thickness
 
+`DEFAULT_BORDERS` in `config.py` sets the default outer-to-inner border set as
+`(thickness, color)` pairs. Thicknesses use `DEFAULT_UNITS`; with the default
+millimetre units, the built-in set is 25.4 mm and 6.35 mm. Use `--no-borders`
+to disable the configured borders for a CLI run.
+
+Colors are six-digit hexadecimal RGB values, with or without a leading `#`.
+They are validated and preserved in SVG output; they are not snapped to a
+web-safe palette. The dashboard provides named palettes grouped into earth
+tones, pastels, muted neutrals, coastal, botanical, and jewel tones. Applying
+a palette assigns its swatches across tile, differentiation, and border colors,
+which remain individually editable.
+
 `ngen` controls tile density for all three families. Once the minimum edge is
 reached, increasing `ngen` does not further refine the layout. Without a floor,
 the requested number of generations is used, subject to the tile limit. P1 uses φ²
@@ -73,14 +85,19 @@ effective edge and generation count; they do not produce full layout SVGs.
 
 ## Output contract
 
-Each successful CLI or dashboard save writes three SVGs and a TOML preset in
-one output folder, with the same randomly generated eight-character uppercase
-alphanumeric ID:
+Each successful CLI or **Save three SVGs** dashboard action writes three SVGs
+and a TOML preset in one output folder, with the same randomly generated
+eight-character uppercase alphanumeric ID:
 
 1. `<id>_borders.svg`
 2. `<id>_tiles_bleed.svg`
 3. `<id>_combined_preview.svg`
 4. `<id>.cfg`
+
+The dashboard's separate **Save PNG** action writes `<id>.png`, a transparent
+300 DPI rasterization of the combined preview. PNG dimensions follow the
+physical SVG dimensions, including preview padding. The browser export is
+limited to 12,000 pixels per side, 80 megapixels, and 64 MB.
 
 The default folder is `images`, configured by `DEFAULT_OUTPUT_DIRECTORY` in
 `config.py`. The CLI accepts `--out-dir`; the dashboard accepts a relative
@@ -205,11 +222,11 @@ split thick-rhomb suns into two deterministic classes based on P3 marked
 vertices. Configure their colors in the dashboard or with `--sun-white-color`
 and `--sun-black-color`.
 
-The dashboard's **Tile colors** section also offers P3 orientation and vertex
-valence coloring. Both are off by default. Configure
+The dashboard's **P3 differentiations** section also offers orientation and
+vertex valence coloring. These rules are off by default. Configure
 `orientation_1_color` through `orientation_5_color` and `vertex_3_color`
-through `vertex_7_color` with six-digit hex colors. These use the same
-web-safe snapping as other tile colors.
+through `vertex_7_color` with six-digit hex colors. These colors are preserved
+without quantization.
 
 Orientation groups both rhomb shapes into five classes by the direction of
 their marked diagonal, before the layout rotation. Vertex valence is the
@@ -222,10 +239,11 @@ The classifications use the original straight corners, before edge profiling
 and clipping; they are not the named P3 vertex figures.
 
 `color_priority` is a comma-separated permutation of `sun`, `orientation`,
-and `vertex` (default `sun,orientation,vertex`). The first enabled rule that
-matches a rhomb determines its color; otherwise its thick or thin base color
-is used. Orientation matches every rhomb, so it hides any lower-priority
-rule.
+and `vertex` (default `sun,orientation,vertex`). In the dashboard, each rule
+can be off or assigned a unique priority from 1 to 3; lower numbers take
+precedence. The first enabled rule that matches a rhomb determines its color;
+otherwise its thick or thin base color is used. Orientation matches every
+rhomb, so it hides any lower-priority rule.
 P1 and P2 do not use these P3-specific rules.
 
 ## Error behavior

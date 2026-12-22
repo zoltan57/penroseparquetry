@@ -77,7 +77,7 @@ class PreviewServiceTests(unittest.TestCase):
     def setUp(self):
         self.service = PreviewService(debounce_seconds=0.3)
         self.state = DashboardState(LayoutSpec(
-            shape_kind="rectangle", width=80, height=60, ngen=2, min_tile_edge=25,
+            shape_kind="rectangle", width=80, height=60, ngen=2, min_tile_edge=25, borders=[],
         ))
 
     def test_first_generate_and_debounced_edits_keep_latest_success(self):

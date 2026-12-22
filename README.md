@@ -60,34 +60,40 @@ uv run penroseparquetry-ui
 The local dashboard opens in a browser with built-in defaults. Stop the server with Ctrl+C.
 It listens only on `127.0.0.1`; keep it running while using the dashboard.
 
-Select **Generate** to start the preview. Subsequent edits regenerate it after a
-short pause; the last successful image remains visible during generation or
-errors. Use the mouse wheel or zoom buttons and drag to pan. Circle width is
-the diameter, and changing units converts dimensions, including the minimum
-edge and border widths. Hex colors can be entered with or without `#`; swatches
-show the web-safe colors actually used.
-For P3, enable the optional sun-highlight toggle in Tile colors to split
-thick-rhomb suns into two deterministic accent classes with separate colors.
-Optional orientation and vertex-valence colors can also be enabled there; the
-selected priority determines which enabled rule colors each tile. See the
+The dashboard uses left-side design controls, a center preview, and a
+collapsible right-side Colors & Borders panel. On narrow windows, the right
+panel starts collapsed. Select **Generate** to start the preview; subsequent
+edits regenerate it after a short pause, and the last successful image remains
+visible during generation or errors. Use the mouse wheel or zoom buttons and
+drag to pan. Circle width is the diameter, and changing units converts
+dimensions, including the minimum edge and border widths. The rotation dial
+supports continuous adjustment and keyboard control.
+
+The color panel offers named interior-style palettes grouped into earth tones,
+pastels, muted neutrals, coastal, botanical, and jewel tones. Choosing one
+applies its swatches across tile, differentiation, and border colors; every
+color can still be edited individually. Six-digit hex colors are used as
+selected, without web-safe snapping. P3 differentiations use Off or unique
+priority positions 1–3. See the
 [coloring contract](./docs/cli_and_config.md#p3-color-differentiation) for
 classification details and limitations.
 The summary reports the effective edge and generation count. The edge profile
 selector applies one experimental profile to the whole pattern.
-For parabolic edges, adjust intensity with the slider or numeric field:
-100% is the original depth; 0% is straight and negative values reverse the
-curves. The range is -225–225%; some combinations are rejected if tiles intersect.
-The apex-position slider moves the deepest point along the edge; 50% is
-symmetric. Its range is 25–75%, and the default is 40%.
+For parabolic edges, adjust intensity with the slider: 100% is the configured
+default depth; 0% is straight and negative values reverse the curves. The range
+is -225–225%; some combinations are rejected if tiles intersect. The
+apex-position slider moves the deepest point along the edge; 50% is symmetric.
+Its range is 25–75%, and the configured default is 40%.
 
 Choose **Combined**, **Tiles + bleed**, or **Borders** to switch views without
 regenerating. The combined view shows tiles trimmed to the inner field, with
 borders in place; the individual views show the separate cutting patterns.
 Switching views fits the selected pattern to the preview window.
 
-**Save three SVGs** writes the last successful design and its matching `.cfg`
-preset to the selected folder. **Save preset** saves the current settings with
-a suggested ID; add descriptive text to its filename in the dialog.
+**Save PNG** writes a transparent 300 DPI raster image of the combined preview
+to the selected folder. **Save three SVGs** writes the last successful design
+and its matching `.cfg` preset there. **Save preset** saves the current settings
+with a suggested ID; add descriptive text to its filename in the dialog.
 Choose a `.cfg` file from the preset dropdown and select **Load preset** to
 replace the current settings. The dropdown lists files in the selected output
 folder; copy presets there to make them selectable.

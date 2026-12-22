@@ -12,6 +12,7 @@ needed by their design. BorderBand requires non-null thickness and color.
 """
 
 import math
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass, fields
 from typing import Literal
@@ -26,23 +27,19 @@ from .p1_tiling import generate_p1
 from .p2_tiling import generate_p2
 from .p3_tiling import generate_p3
 
-WEBSafe_LEVELS = defaults.WEB_SAFE_LEVELS
 # Resolution for curved shapes and buffering; tiny border fragments are omitted.
 _SHAPE_QUAD_SEGMENTS = 128
 _MIN_BORDER_FRAGMENT_AREA = 1e-7
 
 
-def snap_websafe(hex_color: str) -> str:
-    """Snap any 6-digit hex color to the nearest of the 216 web-safe colors."""
+def normalize_color(hex_color: str) -> str:
+    """Validate a six-digit hex color and return it in uppercase."""
+    if not isinstance(hex_color, str):
+        raise ValueError("Colors must be six-digit hex values, such as #003366")
     cleaned = hex_color.strip().lstrip("#")
-    if len(cleaned) != 6:
-        raise ValueError(f"Expected 6-digit hex color, got {hex_color!r}")
-    parts = []
-    for i in (0, 2, 4):
-        val = int(cleaned[i : i + 2], 16)
-        nearest = min(WEBSafe_LEVELS, key=lambda c: abs(c - val))
-        parts.append(f"{nearest:02X}")
-    return "#" + "".join(parts)
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", cleaned):
+        raise ValueError("Colors must be six-digit hex values, such as #003366")
+    return f"#{cleaned.upper()}"
 
 
 @dataclass
@@ -145,7 +142,7 @@ def build_borders_and_field(spec: LayoutSpec):
         if inner.is_empty or inner.area <= 0:
             raise ValueError("Border thickness consumed the entire shape")
         ring = current.difference(inner)
-        bands.append((ring, snap_websafe(band.color)))
+        bands.append((ring, normalize_color(band.color)))
         current = inner
 
     bleed = spec.bleed_margin
@@ -174,7 +171,7 @@ def _build_tile_pieces(
         if poly.is_empty or not poly.intersects(bleed_zone):
             continue
         try:
-            color = snap_websafe(colors[tile_type])
+            color = normalize_color(colors[tile_type])
         except KeyError as exc:
             raise ValueError(f"Missing color for tile type {tile_type}") from exc
         is_full_interior = poly.within(field)

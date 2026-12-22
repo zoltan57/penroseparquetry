@@ -79,6 +79,13 @@ class ConfigurationTests(unittest.TestCase):
         first.layout.borders.clear()
         self.assertEqual(len(second.layout.borders), 1)
 
+    def test_default_border_set_has_outer_and_inner_bands(self):
+        borders = ParquetryPreset().layout.borders
+        self.assertEqual(
+            [(border.thickness, border.color) for border in borders],
+            [(25.4, config.DEFAULT_BORDER_COLOR), (6.35, config.DEFAULT_BORDER_COLOR)],
+        )
+
     def test_preset_cli_environment_and_defaults_resolve_per_field(self):
         with tempfile.TemporaryDirectory() as temporary:
             preset = Path(temporary) / "partial.cfg"

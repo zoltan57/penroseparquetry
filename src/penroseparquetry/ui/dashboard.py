@@ -7,7 +7,7 @@ from typing import Literal
 
 from ..config import MAX_BORDERS
 from ..edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
-from ..layout import LayoutSpec, resolve_min_tile_edge, snap_websafe, validate_bleed_margin
+from ..layout import LayoutSpec, normalize_color, resolve_min_tile_edge, validate_bleed_margin
 from ..p3_tiling import validate_color_priority
 
 
@@ -50,9 +50,10 @@ class DashboardState:
         for border in spec.borders:
             if not math.isfinite(border.thickness) or border.thickness < 0:
                 raise ValueError("Border width must be finite and non-negative")
-            snap_websafe(border.color)
-        for color in spec.tile_colors.values():
-            snap_websafe(color)
+            border.color = normalize_color(border.color)
+        spec.tile_colors = {
+            key: normalize_color(color) for key, color in spec.tile_colors.items()
+        }
         return spec
 
     def with_units(self, units: Literal["mm", "in"]) -> "DashboardState":

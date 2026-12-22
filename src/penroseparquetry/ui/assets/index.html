@@ -11,63 +11,56 @@
 <body>
   <header><div><h1>Penrose Parquetry</h1><p>Design a veneer layout</p></div></header>
   <main>
-    <aside aria-label="Design controls" inert>
-      <form id="design" novalidate>
+    <form id="design" class="design-controls" aria-label="Design controls" novalidate inert>
         <section>
           <h2>Shape &amp; pattern</h2>
           <div class="grid two">
             <label>Shape<select name="shape"><option value="rectangle">Rectangle</option><option value="oval">Oval</option><option value="circle">Circle</option></select></label>
             <label>Tiling family<select name="tiling_family"><option>P1</option><option>P2</option><option>P3</option></select></label>
-            <label>Edge profile<select name="edge_profile"><option value="straight">Straight</option><option value="parabolic">Parabolic</option><option value="spike">Spike</option><option value="spikes-and-arcs">Spikes and arcs</option><option value="puzzle">Puzzle connector</option></select></label>
-            <label>Parabolic intensity (%)<input name="parabolic_intensity" type="number" step="any"></label>
-          </div>
-          <label>Parabolic intensity slider<input id="parabolic-slider" type="range" step="1"></label>
-          <p class="hint">0% is straight; negative values reverse the curves.</p>
-          <label>Parabolic apex position (%)<input name="parabolic_apex" type="number" step="any"></label>
-          <label>Parabolic apex position slider<input id="parabolic-apex-slider" type="range" step="1"></label>
-          <fieldset><legend>Units</legend><label class="inline"><input type="radio" name="units" value="mm"> mm</label><label class="inline"><input type="radio" name="units" value="in"> in</label></fieldset>
-          <div class="grid two">
+            <fieldset><legend>Seed</legend><label class="inline"><input type="radio" name="seed" value="star"> Star</label><label class="inline"><input type="radio" name="seed" value="sun"> Sun</label></fieldset>
+            <fieldset><legend>Units</legend><label class="inline"><input type="radio" name="units" value="mm"> mm</label><label class="inline"><input type="radio" name="units" value="in"> in</label></fieldset>
             <label><span id="width-label">Width</span><input name="width" type="number" step="any" min="0"></label>
             <label>Height<input name="height" type="number" step="any" min="0"></label>
             <label>Bleed<input name="bleed" type="number" step="any" min="0"></label>
             <label>Minimum tile edge<input name="min_tile_edge" type="number" step="any" min="0" placeholder="Configured default"></label>
             <label>Generations<input name="ngen" type="number" step="1" min="0"></label>
-            <label>Rotation (degrees)<input name="rotate" type="number" step="any"></label>
+            <div class="rotation-control">
+              <span class="control-label">Rotation</span>
+              <div id="rotation-dial" role="slider" tabindex="0" aria-label="Image rotation" aria-valuemin="0" aria-valuemax="359.9" aria-valuenow="0" aria-valuetext="0 degrees">
+                <svg viewBox="0 0 100 100" aria-hidden="true">
+                  <circle class="dial-track" cx="50" cy="50" r="42"></circle>
+                  <line id="rotation-indicator" x1="50" y1="50" x2="50" y2="12"></line>
+                  <circle class="dial-center" cx="50" cy="50" r="4"></circle>
+                </svg>
+              </div>
+              <output id="rotation-value" for="rotation-dial">0°</output>
+              <input type="hidden" name="rotate" value="0">
+            </div>
+            <label>Edge profile<select name="edge_profile"><option value="straight">Straight</option><option value="parabolic">Parabolic</option><option value="spike">Spike</option><option value="spikes-and-arcs">Spikes and arcs</option><option value="puzzle">Puzzle connector</option></select></label>
           </div>
-          <fieldset><legend>Seed</legend><label class="inline"><input type="radio" name="seed" value="star"> Star</label><label class="inline"><input type="radio" name="seed" value="sun"> Sun</label></fieldset>
+          <label>Parabolic intensity (%)<input id="parabolic-slider" type="range" step="1"></label>
+          <input type="hidden" name="parabolic_intensity">
+          <p class="hint">0% is straight; negative values reverse the curves.</p>
+          <label>Parabolic apex position (%)<input id="parabolic-apex-slider" type="range" step="1"></label>
+          <input type="hidden" name="parabolic_apex">
         </section>
-        <section>
-          <h2>Tile colors</h2>
-          <p class="hint">The swatch shows the nearest web-safe color.</p>
-          <div id="p3-color-rules">
-            <label class="inline"><input type="checkbox" name="p3_sun_highlight"> Split P3 sun motifs into two accent colors</label>
-            <label class="inline"><input type="checkbox" name="p3_orientation_highlight"> Color by orientation</label>
-            <label class="inline"><input type="checkbox" name="p3_vertex_highlight"> Color by vertex valence</label>
-            <label>Color priority (first match wins)
-              <select name="p3_color_priority">
-                <option value="sun,orientation,vertex">Sun → orientation → vertex</option>
-                <option value="sun,vertex,orientation">Sun → vertex → orientation</option>
-                <option value="orientation,sun,vertex">Orientation → sun → vertex</option>
-                <option value="orientation,vertex,sun">Orientation → vertex → sun</option>
-                <option value="vertex,sun,orientation">Vertex → sun → orientation</option>
-                <option value="vertex,orientation,sun">Vertex → orientation → sun</option>
-              </select>
-            </label>
-            <p class="hint">The first matching rule wins. Orientation matches every rhomb. Vertex coloring uses the highest complete junction valence touching a tile, so some valence colors may not appear.</p>
+        <div class="button-row"><button type="submit" class="primary">Generate</button><button type="button" id="reset-defaults">Restore defaults</button></div>
+        <section class="output">
+          <h2>Save</h2>
+          <label>Output folder <span class="hint">(relative to the working directory)</span><input id="out-dir" type="text"></label>
+          <div class="button-row"><button type="button" id="save-png" disabled>Save PNG</button><button type="button" id="save-svg" disabled>Save three SVGs</button></div>
+        </section>
+        <section class="preset-controls">
+          <h2>Preset</h2>
+          <div class="preset-row">
+            <label>Select preset<select id="preset-list"><option value="">Select a preset</option></select></label>
+            <button type="button" id="load-preset" disabled>Load preset</button>
+            <button type="button" id="save-preset">Save preset</button>
           </div>
-          <div id="colors"></div>
+          <button type="button" id="reset-loaded">Reset to loaded settings</button>
         </section>
-        <section><h2>Borders</h2><p class="hint" id="border-hint"></p><div id="borders"></div></section>
-        <div class="button-row"><button type="submit" class="primary">Generate</button><button type="button" id="reset-loaded">Reset to loaded settings</button><button type="button" id="reset-defaults">Restore defaults</button></div>
-      </form>
-      <section class="output">
-        <h2>Save</h2>
-        <label>Output folder <span class="hint">(relative to the working directory)</span><input id="out-dir" type="text"></label>
-        <label>Preset<select id="preset-list"><option value="">Select a preset</option></select></label>
-        <div class="button-row"><button type="button" id="load-preset" disabled>Load preset</button><button type="button" id="save-svg" disabled>Save three SVGs</button><button type="button" id="save-preset">Save preset</button></div>
         <p id="save-status" role="status"></p>
-      </section>
-    </aside>
+    </form>
     <section class="preview-panel" aria-label="Preview">
       <div class="preview-header"><div><h2>Preview</h2><p id="status" role="status" aria-live="polite">Adjust settings, then select Generate.</p><p id="summary"></p></div>
         <div class="button-row"><button type="button" id="zoom-out" aria-label="Zoom out">−</button><button type="button" id="zoom-in" aria-label="Zoom in">+</button><button type="button" id="zoom-reset">Fit</button></div>
@@ -80,6 +73,78 @@
       </fieldset>
       <div id="preview" aria-label="SVG preview; drag to pan and use the mouse wheel to zoom"><p id="placeholder">Your generated layout will appear here.</p></div>
     </section>
+    <aside class="appearance-panel" aria-label="Color and border controls" inert>
+      <details id="appearance-details" open>
+        <summary>Colors &amp; Borders</summary>
+        <div class="appearance-content">
+          <section class="palette-controls">
+            <h2>Color palettes</h2>
+            <label>Style
+              <select id="palette-category">
+                <option value="all">All styles</option>
+                <option value="earth">Earth tones</option>
+                <option value="pastel">Pastels</option>
+                <option value="neutral">Muted neutrals</option>
+                <option value="coastal">Coastal</option>
+                <option value="botanical">Botanical</option>
+                <option value="jewel">Jewel tones</option>
+              </select>
+            </label>
+            <div id="palette-gallery" class="palette-gallery" aria-label="Available color palettes"></div>
+            <p id="palette-status" class="hint" role="status">Choose a palette to apply it across the design; individual colors remain editable.</p>
+          </section>
+          <section id="p3-color-section">
+            <h2>P3 tile colors</h2>
+            <div id="colors-p3-base"></div>
+          </section>
+          <section id="p3-differentiations">
+            <h2>P3 differentiations</h2>
+            <p class="hint">Lower priority numbers take precedence. Each number can be used once.</p>
+            <div class="priority-row" data-rule="sun">
+              <span>Split P3 sun motifs into two accent colors</span>
+              <div class="priority-options" role="group" aria-label="Sun differentiation priority">
+                <label><input type="radio" name="p3_sun_priority" value="off" form="design"> Off</label>
+                <label><input type="radio" name="p3_sun_priority" value="1" form="design"> 1</label>
+                <label><input type="radio" name="p3_sun_priority" value="2" form="design"> 2</label>
+                <label><input type="radio" name="p3_sun_priority" value="3" form="design"> 3</label>
+              </div>
+            </div>
+            <div class="priority-row" data-rule="orientation">
+              <span>Color by orientation</span>
+              <div class="priority-options" role="group" aria-label="Orientation differentiation priority">
+                <label><input type="radio" name="p3_orientation_priority" value="off" form="design"> Off</label>
+                <label><input type="radio" name="p3_orientation_priority" value="1" form="design"> 1</label>
+                <label><input type="radio" name="p3_orientation_priority" value="2" form="design"> 2</label>
+                <label><input type="radio" name="p3_orientation_priority" value="3" form="design"> 3</label>
+              </div>
+            </div>
+            <div class="priority-row" data-rule="vertex">
+              <span>Color by vertex valence</span>
+              <div class="priority-options" role="group" aria-label="Vertex valence differentiation priority">
+                <label><input type="radio" name="p3_vertex_priority" value="off" form="design"> Off</label>
+                <label><input type="radio" name="p3_vertex_priority" value="1" form="design"> 1</label>
+                <label><input type="radio" name="p3_vertex_priority" value="2" form="design"> 2</label>
+                <label><input type="radio" name="p3_vertex_priority" value="3" form="design"> 3</label>
+              </div>
+            </div>
+            <input type="hidden" name="p3_color_priority" form="design" value="sun,orientation,vertex">
+            <div id="colors-p3-sun"></div>
+            <details id="p3-orientation-colors"><summary>Orientation colors</summary><div id="colors-p3-orientation"></div></details>
+            <details id="p3-vertex-colors"><summary>Vertex valence colors</summary><div id="colors-p3-vertex"></div></details>
+          </section>
+          <details id="other-family-colors">
+            <summary>Other tile colors</summary>
+            <section><h2>P2 tile colors</h2><div id="colors-p2"></div></section>
+            <section><h2>P1 tile colors</h2><div id="colors-p1"></div></section>
+          </details>
+          <section id="border-section">
+            <h2>Borders</h2>
+            <p class="hint" id="border-hint"></p>
+            <div id="borders"></div>
+          </section>
+        </div>
+      </details>
+    </aside>
   </main>
   <dialog id="preset-dialog" aria-labelledby="preset-dialog-title">
     <form id="preset-form">

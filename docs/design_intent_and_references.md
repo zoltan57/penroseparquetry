@@ -18,7 +18,7 @@ Version 1 intent includes:
    - P2: kite/dart family forms
    - P3: thin and thick rhombs
 7. Minimum line-segment length/edge controls for practical parquetry construction.
-8. Color selection using web-safe colors (initially).
+8. Full-range color selection with curated interior-style palettes.
 
 ## Future direction
 

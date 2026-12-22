@@ -1,6 +1,7 @@
 """Loopback-only HTTP boundary for the local dashboard."""
 
 import argparse
+import base64
 import json
 import logging
 import secrets
@@ -15,7 +16,7 @@ from ..settings import (
     default_settings,
     layout_spec_from_settings,
 )
-from ..output import save_design, save_preset, suggest_output_id
+from ..output import save_design, save_png, save_preset, suggest_output_id
 from ..layout import (
     render_borders_svg,
     render_tiles_bleed_svg,
@@ -56,7 +57,10 @@ class DashboardHandler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("Content-Security-Policy", "default-src 'self'; object-src 'none'; frame-ancestors 'none'")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; img-src 'self' blob:; object-src 'none'; frame-ancestors 'none'",
+        )
         try:
             self.end_headers()
             self.wfile.write(payload)
@@ -98,6 +102,32 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if not self._authorized():
             self._json(403, {"error": "Request denied"})
             return
+        if self.path == "/api/save-png":
+            if self.headers.get_content_type() != "image/png":
+                self._json(415, {"error": "Expected PNG image"})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > defaults.DASHBOARD_MAX_PNG_BYTES:
+                    raise ValueError("Invalid PNG size")
+                try:
+                    folder_name = base64.b64decode(
+                        self.headers.get("X-Output-Directory-Base64", ""), validate=True
+                    ).decode("utf-8")
+                except (ValueError, UnicodeDecodeError) as exc:
+                    raise ValueError("Invalid output folder encoding") from exc
+                folder = output_directory(self.server.root, folder_name)
+                data = self.rfile.read(length)
+                if len(data) != length:
+                    raise ValueError("Incomplete PNG image")
+                output_id = save_png(folder, data)
+                self._json(200, {"id": output_id, "message": f"Saved PNG {output_id}.png"})
+            except ValueError as exc:
+                self._json(400, {"error": f"Validation: {exc}"})
+            except OSError:
+                _LOG.exception("Dashboard PNG save failed")
+                self._json(500, {"error": "Processing: PNG save failed; check the application log"})
+            return
         if self.headers.get_content_type() != "application/json":
             self._json(415, {"error": "Expected JSON"})
             return
@@ -129,7 +159,6 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "debounce_ms": defaults.PREVIEW_DEBOUNCE_SECONDS * 1000,
                     "zoom_in": defaults.PREVIEW_ZOOM_IN_FACTOR,
                     "zoom_out": defaults.PREVIEW_ZOOM_OUT_FACTOR,
-                    "web_safe_levels": defaults.WEB_SAFE_LEVELS,
                     "intensity_min": defaults.MIN_PARABOLIC_INTENSITY,
                     "intensity_max": defaults.MAX_PARABOLIC_INTENSITY,
                     "apex_min": defaults.MIN_PARABOLIC_APEX,

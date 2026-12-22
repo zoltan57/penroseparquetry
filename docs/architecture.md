@@ -22,7 +22,7 @@ The CLI and local browser dashboard share the same layout pipeline:
   - typed settings and source resolution for CLI, dashboard, and Python API
   - conversion from validated settings to a fully specified `LayoutSpec` and preset serialization
 - `src/penroseparquetry/output.py`
-  - shared ID reservation and non-overwriting publication of SVGs and presets
+  - shared ID reservation and non-overwriting publication of SVGs, PNGs, and presets
 - `src/penroseparquetry/colors.py`
   - compatibility exports for the shared tile palette
 - `src/penroseparquetry/p3_tiling.py`
