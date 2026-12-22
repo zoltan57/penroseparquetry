@@ -10,8 +10,6 @@ wheels/
 .venv
 
 # Images
-*.svg
+images/*.svg
+images/*.cfg
 *.jpg
-
-# Local working reference
-/Penrose P1 decomposition.md
