@@ -14,9 +14,8 @@ from .. import config as defaults
 from ..settings import (
     default_settings,
     layout_spec_from_settings,
-    resolve_filename_prefix,
-    resolve_output_prefix,
 )
+from ..output import save_design, save_preset, suggest_output_id
 from ..layout import (
     render_borders_svg,
     render_tiles_bleed_svg,
@@ -24,7 +23,7 @@ from ..layout import (
 )
 from .dashboard import DashboardState
 from .preview import PreviewRequest, render_preview
-from .settings import export_preset_text, output_directory, parse_settings, settings_from_preset, settings_from_spec
+from .settings import output_directory, parse_settings, settings_from_preset, settings_from_spec
 
 _LOG = logging.getLogger(__name__)
 _ASSETS = Path(__file__).parent / "assets"
@@ -137,6 +136,39 @@ class DashboardHandler(BaseHTTPRequestHandler):
                     "apex_max": defaults.MAX_PARABOLIC_APEX,
                 },
             }
+        if self.path == "/api/suggest-preset":
+            if not isinstance(data, dict) or not isinstance(data.get("out_dir"), str):
+                raise ValueError("Output folder must be text")
+            folder = output_directory(self.server.root, data["out_dir"])
+            return {"filename": f"{suggest_output_id(folder)}.cfg"}
+        if self.path in ("/api/list-presets", "/api/load-preset"):
+            if not isinstance(data, dict) or not isinstance(data.get("out_dir"), str):
+                raise ValueError("Output folder must be text")
+            folder = output_directory(self.server.root, data["out_dir"])
+            if self.path == "/api/list-presets":
+                if not folder.exists():
+                    return {"presets": []}
+                return {"presets": sorted(
+                    (path.name for path in folder.iterdir()
+                     if path.suffix.lower() == ".cfg" and path.is_file() and not path.is_symlink()),
+                    key=str.casefold,
+                )}
+            filename = data.get("filename")
+            if (not isinstance(filename, str) or not filename or "/" in filename or "\\" in filename
+                    or filename in (".", "..") or Path(filename).suffix.lower() != ".cfg"):
+                raise ValueError("Invalid preset filename")
+            path = folder / filename
+            if path.is_symlink() or not path.is_file():
+                raise ValueError("Preset not found")
+            settings = settings_from_preset(path, data["out_dir"])
+            return {"settings": settings}
+        if self.path == "/api/save-preset":
+            if not isinstance(data, dict) or not isinstance(data.get("filename"), str):
+                raise ValueError("Preset filename must be text")
+            values, spec = parse_settings(data.get("settings"))
+            folder = output_directory(self.server.root, values["out_dir"])
+            save_preset(folder, data["filename"], values, DashboardState(spec).to_layout_spec())
+            return {"filename": data["filename"]}
         values, spec = parse_settings(data)
         if self.path == "/api/convert-mm" or self.path == "/api/convert-in":
             units = "mm" if self.path.endswith("-mm") else "in"
@@ -155,27 +187,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "edge_is_default": values["min_tile_edge"] is None,
                 "requested_ngen": image.spec.ngen,
             }
-        if self.path == "/api/export-preset":
-            output_directory(self.server.root, values["out_dir"])
-            resolve_filename_prefix(values["prefix"], values, spec)
-            return {
-                "filename": f"{spec.tiling_family.lower()}-preset.cfg",
-                "content": export_preset_text(values, spec),
-            }
         if self.path == "/api/save-svg":
             folder = output_directory(self.server.root, values["out_dir"])
-            prefix = resolve_output_prefix(values["prefix"], values, spec)
             with self.server.generation_lock:
                 image = render_preview(PreviewRequest(DashboardState(spec), None))
-                svgs = {
-                    "borders": render_borders_svg(image.spec, image.layout),
-                    "tiles_bleed": render_tiles_bleed_svg(image.spec, image.layout),
-                    "combined_preview": image.svg,
-                }
-            folder.mkdir(parents=True, exist_ok=True)
-            for suffix, svg in svgs.items():
-                (folder / f"{prefix}_{suffix}.svg").write_text(svg, encoding="utf-8")
-            return {"message": "Saved all three SVGs"}
+                output_id = save_design(folder, values, image.spec, image.layout)
+            return {"id": output_id, "message": f"Saved three SVGs and {output_id}.cfg"}
         raise ValueError("Unknown request")
 
 

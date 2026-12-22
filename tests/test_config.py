@@ -111,6 +111,27 @@ class ConfigurationTests(unittest.TestCase):
         self.assertEqual(spec.tile_colors, DEFAULT_TILE_COLORS)
         self.assertEqual(ParquetryPreset().p3.thick_color, DEFAULT_TILE_COLORS["p3_thick"])
 
+    def test_old_filename_template_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "old.cfg"
+            path.write_text('[output]\nprefix = "[shape]"\n', encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "prefix"):
+                load_preset(path)
+
+    def test_preset_preserves_non_ui_profile_settings(self):
+        from penroseparquetry.settings import export_preset_text
+
+        values = resolve_settings(None, {"layout": {
+            "tiling_family": "P1", "p1_profiled": True, "p1_profile_kind": "puzzle",
+        }})
+        spec = layout_spec_from_settings(values)
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "design.cfg"
+            path.write_text(export_preset_text(values, spec), encoding="utf-8")
+            restored = layout_spec_from_settings(load_preset(path))
+        self.assertTrue(restored.p1_profiled)
+        self.assertEqual(restored.p1_profile_kind, "puzzle")
+
 
 if __name__ == "__main__":
     unittest.main()

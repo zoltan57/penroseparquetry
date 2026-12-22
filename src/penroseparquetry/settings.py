@@ -1,14 +1,14 @@
 """Typed application settings, preset loading, and layout adaptation."""
 
-import re
 import tomllib
 from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+import tomli_w
 from . import config as defaults
 from .config import DEFAULT_TILE_COLORS, P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
-from .edge_profiles import PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
+from .edge_profiles import ProfileKind, PROFILE_KINDS, validate_parabolic_apex, validate_parabolic_intensity
 from .layout import BorderBand, LayoutSpec
 from .p3_tiling import P3_COLOR_RULES, validate_color_priority
 
@@ -34,6 +34,9 @@ class LayoutOptions(BaseModel):
     rotate: float = defaults.DEFAULT_ROTATION_DEGREES
     tiling_family: Literal["P3", "P2", "P1"] = defaults.DEFAULT_TILING_FAMILY
     edge_profile: str = defaults.DEFAULT_EDGE_PROFILE
+    p3_parabolic: bool = defaults.DEFAULT_P3_PARABOLIC
+    p1_profiled: bool = defaults.DEFAULT_P1_PROFILED
+    p1_profile_kind: ProfileKind = defaults.DEFAULT_P1_PROFILE_KIND
     parabolic_intensity: float = defaults.DEFAULT_PARABOLIC_INTENSITY
     parabolic_apex: float = defaults.DEFAULT_PARABOLIC_APEX
     borders: list[BorderOptions] = Field(default_factory=lambda: [
@@ -59,7 +62,6 @@ class OutputOptions(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     out_dir: Path = Path(defaults.DEFAULT_OUTPUT_DIRECTORY)
-    prefix: str | None = defaults.DEFAULT_FILENAME_PREFIX
 
 
 class P3Options(BaseModel):
@@ -133,6 +135,9 @@ def _flatten_settings(settings: ParquetrySettings | ParquetryPreset) -> dict[str
     return {
         "tiling_family": layout.tiling_family,
         "edge_profile": layout.edge_profile,
+        "p3_parabolic": layout.p3_parabolic,
+        "p1_profiled": layout.p1_profiled,
+        "p1_profile_kind": layout.p1_profile_kind,
         "parabolic_intensity": layout.parabolic_intensity,
         "parabolic_apex": layout.parabolic_apex,
         "shape": layout.shape,
@@ -175,7 +180,6 @@ def _flatten_settings(settings: ParquetrySettings | ParquetryPreset) -> dict[str
         "boat_color": p1.boat_color,
         "diamond_color": p1.diamond_color,
         "out_dir": output.out_dir,
-        "prefix": output.prefix,
     }
 
 
@@ -308,57 +312,46 @@ def layout_spec_from_settings(settings: dict[str, Any]) -> LayoutSpec:
         p3_orientation_highlight=bool(settings["p3_orientation_highlight"]),
         p3_vertex_highlight=bool(settings["p3_vertex_highlight"]),
         p3_color_priority=priority,
-        p3_parabolic=defaults.DEFAULT_P3_PARABOLIC,
-        p1_profiled=defaults.DEFAULT_P1_PROFILED,
-        p1_profile_kind=defaults.DEFAULT_P1_PROFILE_KIND,
+        p3_parabolic=settings["p3_parabolic"],
+        p1_profiled=settings["p1_profiled"],
+        p1_profile_kind=settings["p1_profile_kind"],
     )
 
 
-def resolve_filename_prefix(
-    template: str, values: dict[str, Any], spec: LayoutSpec
-) -> str:
-    """Expand requested configuration values into a portable filename prefix."""
-    macros = {key: value for key, value in values.items() if key not in ("prefix", "borders")}
-    macros.update(
-        width=spec.width,
-        height=spec.height,
-        bleed=spec.bleed_margin,
-        min_tile_edge=spec.min_tile_edge,
-    )
-    for index in range(3):
-        if index < len(spec.borders):
-            band = spec.borders[index]
-            thickness = str(band.thickness).removesuffix(".0")
-            macros[f"border_{index + 1}"] = f"{thickness}:{band.color}"
-        else:
-            macros[f"border_{index + 1}"] = ""
-
-    def expand(match: re.Match[str]) -> str:
-        name = match.group(1)
-        if name not in macros:
-            raise ValueError(f"Unknown filename prefix macro: [{name}]")
-        raw_value = macros[name]
-        value = str(raw_value).removesuffix(".0") if isinstance(raw_value, float) else str(raw_value)
-        return re.sub(r'[<>:"/\\|?*\[\]\x00-\x1f]', "_", value)
-
-    if re.search(r'[<>:"/\\|?*\x00-\x1f]', template):
-        raise ValueError("Filename prefix cannot contain path separators or invalid filename characters")
-    remaining = re.sub(r"\[[a-zA-Z_][a-zA-Z_0-9]*\]", "", template)
-    if "[" in remaining or "]" in remaining:
-        raise ValueError("Invalid filename prefix macro; use [parameter_name]")
-    prefix = re.sub(r"\[([a-zA-Z_][a-zA-Z_0-9]*)\]", expand, template)
-    if not prefix or not prefix.strip():
-        raise ValueError("Filename prefix cannot be empty after expanding macros")
-    return prefix
-
-
-def resolve_output_prefix(template: str, values: dict[str, Any], spec: LayoutSpec) -> str:
-    prefix = resolve_filename_prefix(template, values, spec)
-    if spec.p3_parabolic:
-        return prefix + "_parabolic"
-    if spec.p1_profiled:
-        suffix = "" if spec.p1_profile_kind == "spike" else f"_{spec.p1_profile_kind}"
-        return prefix + "_profiled" + suffix
-    if spec.edge_profile is not None:
-        return prefix + f"_profiled_{spec.edge_profile}"
-    return prefix
+def export_preset_text(values: dict[str, Any], spec: LayoutSpec) -> str:
+    """Serialize the resolved settings used to render a design."""
+    preset = {
+        "layout": {
+            "shape": spec.shape_kind, "width": spec.width, "height": spec.height,
+            "units": spec.units, "bleed": spec.bleed_margin,
+            "min_tile_edge": spec.min_tile_edge, "ngen": spec.ngen,
+            "seed": spec.seed_kind, "rotate": spec.rotation_deg,
+            "tiling_family": spec.tiling_family, "edge_profile": spec.edge_profile or "straight",
+            "p3_parabolic": spec.p3_parabolic, "p1_profiled": spec.p1_profiled,
+            "p1_profile_kind": spec.p1_profile_kind,
+            "parabolic_intensity": spec.parabolic_intensity, "parabolic_apex": spec.parabolic_apex,
+            "borders": [
+                {"thickness": border.thickness, "color": border.color} for border in spec.borders
+            ],
+        },
+        "output": {"out_dir": str(values["out_dir"])},
+        "p3": {
+            "thick_color": values["thick_color"], "thin_color": values["thin_color"],
+            "sun_highlight": values["p3_sun_highlight"],
+            "sun_white_color": values["sun_white_color"], "sun_black_color": values["sun_black_color"],
+            "orientation_highlight": values["p3_orientation_highlight"],
+            "vertex_highlight": values["p3_vertex_highlight"],
+            "color_priority": values["p3_color_priority"],
+            **{
+                f"{key.removeprefix('p3_')}_color": values[f"{key.removeprefix('p3_')}_color"]
+                for key in P3_ORIENTATION_AND_VERTEX_COLOR_KEYS
+            },
+        },
+        "p2": {"kite_color": values["kite_color"], "dart_color": values["dart_color"]},
+        "p1": {
+            f"{name}_color": values[f"{name}_color"]
+            for name in ("pentagon_a", "pentagon_b", "pentagon_c", "star", "boat", "diamond")
+        },
+    }
+    validated = ParquetryPreset.model_validate(preset)
+    return tomli_w.dumps(validated.model_dump(mode="json", exclude_none=True))

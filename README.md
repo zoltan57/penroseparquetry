@@ -9,7 +9,7 @@ Generate Penrose-based parquetry veneer layout SVGs for furniture shapes.
   - **P3** (thick/thin rhombs)
   - **P2** (kites and darts)
   - **P1** (pentagons, stars, boats, diamonds)
-- Produces three SVG artifacts per run:
+- Produces three SVG artifacts and a matching settings preset per run:
   - borders
   - tiles + bleed
   - combined preview
@@ -85,16 +85,15 @@ regenerating. The combined view shows tiles trimmed to the inner field, with
 borders in place; the individual views show the separate cutting patterns.
 Switching views fits the selected pattern to the preview window.
 
-**Save three SVGs** writes to the selected relative folder under the working
-directory, using the same filename templates as the CLI. Existing files with
-matching names are replaced after confirmation. **Download preset (.cfg)** exports
-the current settings as TOML without rewriting any existing source file. Loading
-exported presets through the CLI or dashboard entrypoint is not currently available;
-the Python settings API accepts explicit preset paths.
-Reset restores the settings loaded on startup; Restore defaults uses the CLI
-defaults. For safety, the dashboard requires a relative output folder inside
-the working directory; existing configurations with absolute output folders
-must be changed to a relative folder before opening the dashboard.
+**Save three SVGs** writes the last successful design and its matching `.cfg`
+preset to the selected folder. **Save preset** saves the current settings with
+a suggested ID; add descriptive text to its filename in the dialog.
+Choose a `.cfg` file from the preset dropdown and select **Load preset** to
+replace the current settings. The dropdown lists files in the selected output
+folder; copy presets there to make them selectable.
+Reset restores the last loaded settings; Restore defaults uses the CLI defaults.
+For safety, the dashboard requires a relative output folder inside the working
+directory. The default folder is `images`, set in `config.py`.
 
 ### Python API
 
@@ -119,15 +118,18 @@ for details.
 
 ## Outputs
 
-The default prefix is
-`[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]`.
-Override it with `--prefix` or in `config.py`; see the
-[CLI contract](./docs/cli_and_config.md#output-contract) for available macros.
-Each successful run writes:
+Each successful CLI or dashboard save writes files sharing a randomly generated,
+eight-character alphanumeric ID, for example:
 
-1. `<prefix>_borders.svg`
-2. `<prefix>_tiles_bleed.svg`
-3. `<prefix>_combined_preview.svg`
+1. `A7K2M9Q4_borders.svg`
+2. `A7K2M9Q4_tiles_bleed.svg`
+3. `A7K2M9Q4_combined_preview.svg`
+4. `A7K2M9Q4.cfg`
+
+Existing files are not replaced. Presets save resolved design settings, but
+future application or dependency versions may render them differently. See
+the [output contract](./docs/cli_and_config.md#output-contract) for failure
+and filesystem limitations.
 
 The combined SVG is a finished-design visualization; the two cutting SVGs
 retain their bleed and trim guides.

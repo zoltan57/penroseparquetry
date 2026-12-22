@@ -20,7 +20,9 @@ The CLI and local browser dashboard share the same layout pipeline:
   - shared application defaults, tile palette, and shared geometry limits
 - `src/penroseparquetry/settings.py`
   - typed settings and source resolution for CLI, dashboard, and Python API
-  - conversion from validated settings to a fully specified `LayoutSpec`
+  - conversion from validated settings to a fully specified `LayoutSpec` and preset serialization
+- `src/penroseparquetry/output.py`
+  - shared ID reservation and non-overwriting publication of SVGs and presets
 - `src/penroseparquetry/colors.py`
   - compatibility exports for the shared tile palette
 - `src/penroseparquetry/p3_tiling.py`
@@ -39,7 +41,7 @@ The CLI and local browser dashboard share the same layout pipeline:
   - argument parsing and CLI entrypoint
 - `src/penroseparquetry/ui/`
   - local loopback HTTP boundary and browser dashboard
-  - dashboard input conversion, preset export, and SVG exports
+  - dashboard input conversion, preset loading, and save orchestration
 
 The generators validate the request, create a centered seed, assess the patch,
 and refine until coverage is sufficient or the generation limit is reached.
@@ -166,12 +168,12 @@ attribution and licensing obligations.
 The dashboard serves static assets on loopback with a per-process request token
 and checks request origin and host. It binds to an automatically chosen port by
 default. The browser debounces edits, serializes preview requests, and ignores
-obsolete responses; the server serializes geometry generation. SVG/preset
-writes are separate explicit actions. Each preview response contains the
+obsolete responses; the server serializes geometry generation. Saving SVGs
+also saves their preset; saving a preset alone is a separate action. Each preview response contains the
 combined, tiles-with-bleed, and borders SVGs, so the browser can switch views
 without regenerating. Dashboard output folders must resolve inside the working
-directory. Preset export never rewrites a source preset file. The CLI
-remains independently usable.
+directory. The preset selector lists `.cfg` files in the selected folder and
+saves never replace existing files. The CLI remains independently usable.
 
 Framework-neutral building blocks remain available:
 

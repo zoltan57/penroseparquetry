@@ -4,18 +4,14 @@ from typing import Any
 
 from .config import MAX_BORDERS
 from .settings import (
-    default_settings,
     layout_spec_from_settings,
-    resolve_output_prefix,
     resolve_settings,
 )
+from .output import save_design
 from .layout import (
     BorderBand,
     build_layout,
     resolve_min_tile_edge,
-    write_borders_svg,
-    write_combined_preview_svg,
-    write_tiles_bleed_svg,
 )
 
 
@@ -83,7 +79,6 @@ def _build_cli_overrides(args: argparse.Namespace) -> dict[str, Any]:
         "boat_color": ("p1", "boat_color"),
         "diamond_color": ("p1", "diamond_color"),
         "out_dir": ("output", "out_dir"),
-        "prefix": ("output", "prefix"),
     }
     for key, value in vars(args).items():
         if key in path_map:
@@ -261,12 +256,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--out-dir",
         type=Path,
         default=argparse.SUPPRESS,
-        help="Output directory for generated SVG files",
-    )
-    parser.add_argument(
-        "--prefix",
-        default=argparse.SUPPRESS,
-        help="Filename prefix with optional [parameter] macros (defaults to the configured template)",
+        help="Output directory for SVG files and preset",
     )
     return parser
 
@@ -279,30 +269,18 @@ def main() -> None:
         merged = resolve_settings(None, _build_cli_overrides(args))
         spec = layout_spec_from_settings(merged)
         units = spec.units
-        prefix = resolve_output_prefix(
-            str(merged["prefix"]) if merged["prefix"] is not None else default_settings()["prefix"],
-            merged,
-            spec,
-        )
         result = build_layout(spec)
+        out_dir = Path(merged["out_dir"])
+        output_id = save_design(out_dir, merged, spec, result)
     except (ValueError, FileNotFoundError) as exc:
         parser.error(str(exc))
+    except OSError:
+        parser.exit(1, "Processing: could not save output files\n")
 
-    out_dir = Path(merged["out_dir"])
-    out_dir.mkdir(parents=True, exist_ok=True)
-
-    borders_path = out_dir / f"{prefix}_borders.svg"
-    tiles_path = out_dir / f"{prefix}_tiles_bleed.svg"
-    preview_path = out_dir / f"{prefix}_combined_preview.svg"
-
-    write_borders_svg(str(borders_path), spec, result)
-    write_tiles_bleed_svg(str(tiles_path), spec, result)
-    write_combined_preview_svg(str(preview_path), spec, result)
-
-    print(f"Wrote SVGs to {out_dir.resolve()}:")
-    print(f"  - {borders_path.name}")
-    print(f"  - {tiles_path.name}")
-    print(f"  - {preview_path.name}")
+    print("Wrote SVGs and preset:")
+    for suffix in ("borders.svg", "tiles_bleed.svg", "combined_preview.svg"):
+        print(f"  - {output_id}_{suffix}")
+    print(f"  - {output_id}.cfg")
     print(
         f"Family: {spec.tiling_family}, "
         f"resolved edge: {result.effective_tile_edge:.3f}{units} "

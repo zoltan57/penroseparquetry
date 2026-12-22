@@ -37,6 +37,10 @@ form > .button-row { margin-top: 1.1rem; }
 .output { border-top: 1px solid #cbd4da; padding-top: 1rem; }
 .output label { margin-bottom: .65rem; }
 #save-status { font-size: .8rem; margin-top: .5rem; }
+dialog { width: min(28rem, 90vw); border: 1px solid #9aadb7; border-radius: .4rem; padding: 1rem; }
+dialog::backdrop { background: rgb(0 0 0 / 40%); }
+dialog .hint, #preset-error { margin: .5rem 0; }
+#preset-error { color: #a02222; font-size: .8rem; }
 .preview-panel { display: flex; flex-direction: column; min-width: 0; margin: 0; padding: 1rem; }
 .preview-header { display: flex; justify-content: space-between; gap: 1rem; align-items: start; padding-bottom: .7rem; }
 .preview-header h2 { margin-bottom: .3rem; }

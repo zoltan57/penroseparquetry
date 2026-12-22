@@ -26,9 +26,8 @@ DEFAULT_EDGE_PROFILE = "straight"
 DEFAULT_PARABOLIC_INTENSITY = 100.0
 DEFAULT_PARABOLIC_APEX = 40.0
 
-# Output naming remains separately configurable pending its redesign.
+# SVGs and presets share this default output folder.
 DEFAULT_OUTPUT_DIRECTORY = "images"
-DEFAULT_FILENAME_PREFIX = "[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]"
 
 # Tile colors are keyed by family and tile or highlighting rule.
 DEFAULT_TILE_COLORS = {

@@ -21,7 +21,7 @@ class DashboardServerTests(unittest.TestCase):
             "[layout]\nshape = \"rectangle\"\nwidth = 120\nheight = 80\n"
             "min_tile_edge = 25\nngen = 2\n"
             "borders = [{ thickness = 5, color = \"#8B4513\" }]\n"
-            "[output]\nout_dir = \"images\"\nprefix = \"[shape][width]\"\n",
+            "[output]\nout_dir = \"images\"\n",
             encoding="utf-8",
         )
         self.server = DashboardServer(self.root, self.preset)
@@ -52,11 +52,11 @@ class DashboardServerTests(unittest.TestCase):
             connection.close()
 
     def _exported_settings(self, settings: dict) -> dict:
-        status, response = self.post("/api/export-preset", settings)
+        status, response = self.post(
+            "/api/save-preset", {"settings": settings, "filename": "ABCD1234-test.cfg"},
+        )
         self.assertEqual(status, 200, response)
-        exported = self.root / "exported.cfg"
-        exported.write_text(response["content"], encoding="utf-8")
-        return load_preset(exported)
+        return load_preset(self.root / "images" / response["filename"])
 
     def test_disconnected_client_does_not_trigger_a_second_response(self):
         for body in ("{}", "{"):
@@ -87,7 +87,7 @@ class DashboardServerTests(unittest.TestCase):
         self.assertNotEqual(straight[1]["tiles_bleed_svg"], profiled["tiles_bleed_svg"])
         status, saved = self.post("/api/save-svg", settings)
         self.assertEqual(status, 200, saved)
-        path = self.root / "images" / "rectangle120_profiled_puzzle_tiles_bleed.svg"
+        path = self.root / "images" / f"{saved['id']}_tiles_bleed.svg"
         self.assertEqual(path.read_text(encoding="utf-8"), profiled["tiles_bleed_svg"])
         exported = self._exported_settings(settings)
         self.assertEqual(exported["edge_profile"], "puzzle")
@@ -120,12 +120,15 @@ class DashboardServerTests(unittest.TestCase):
 
         status, response = self.post("/api/save-svg", settings)
         self.assertEqual(status, 200, response)
+        output_id = response["id"]
+        self.assertRegex(output_id, r"^[A-Z0-9]{8}$")
         self.assertEqual(
             {path.name for path in (self.root / "images").glob("*.svg")},
-            {f"rectangle120_{suffix}.svg" for suffix in ("borders", "tiles_bleed", "combined_preview")},
+            {f"{output_id}_{suffix}.svg" for suffix in ("borders", "tiles_bleed", "combined_preview")},
         )
+        self.assertEqual(load_preset(self.root / "images" / f"{output_id}.cfg")["width"], 120)
         for suffix in ("borders", "tiles_bleed", "combined_preview"):
-            path = self.root / "images" / f"rectangle120_{suffix}.svg"
+            path = self.root / "images" / f"{output_id}_{suffix}.svg"
             self.assertEqual(ElementTree.parse(path).getroot().tag, "{http://www.w3.org/2000/svg}svg")
             key = "svg" if suffix == "combined_preview" else f"{suffix}_svg"
             self.assertEqual(path.read_text(encoding="utf-8"), image[key])
@@ -141,7 +144,7 @@ class DashboardServerTests(unittest.TestCase):
             "min_tile_edge = 25\nngen = 2\n"
             "borders = [{ thickness = 5, color = \"8B4513\" }]\n"
             "[p3]\nthick_color = \"abcdef\"\n"
-            "[output]\nout_dir = \"images\"\nprefix = \"[shape][width]\"\n",
+            "[output]\nout_dir = \"images\"\n",
             encoding="utf-8",
         )
         settings = settings_from_preset(self.preset)
@@ -165,15 +168,49 @@ class DashboardServerTests(unittest.TestCase):
             with self.subTest(folder=folder):
                 settings["out_dir"] = folder
                 self.assertEqual(self.post("/api/save-svg", settings)[0], 400)
-                self.assertEqual(self.post("/api/export-preset", settings)[0], 400)
+                self.assertEqual(
+                    self.post("/api/save-preset", {"settings": settings, "filename": "ABCD1234.cfg"})[0], 400
+                )
         settings["out_dir"] = "images"
-        settings["prefix"] = "../escape"
-        self.assertEqual(self.post("/api/save-svg", settings)[0], 400)
-        self.assertEqual(self.post("/api/export-preset", settings)[0], 400)
-        settings["prefix"] = "safe"
+        self.assertEqual(
+            self.post("/api/save-preset", {"settings": settings, "filename": "../escape.cfg"})[0], 400
+        )
         settings["width"] = -1
         self.assertEqual(self.post("/api/preview", settings)[0], 400)
         self.assertFalse((self.root / "images").exists())
+
+    def test_preset_list_load_and_no_overwrite(self):
+        settings = self.post("/api/bootstrap", {})[1]["loaded"]
+        self.assertEqual(self.post("/api/list-presets", {"out_dir": "images"})[1]["presets"], [])
+        status, suggestion = self.post("/api/suggest-preset", {"out_dir": "images"})
+        self.assertEqual(status, 200, suggestion)
+        self.assertRegex(suggestion["filename"], r"^[A-Z0-9]{8}\.cfg$")
+        self._exported_settings(settings)
+        status, listing = self.post("/api/list-presets", {"out_dir": "images"})
+        self.assertEqual(status, 200, listing)
+        self.assertEqual(listing["presets"], ["ABCD1234-test.cfg"])
+        preset_path = self.root / "images" / "ABCD1234-test.cfg"
+        preset_text = preset_path.read_text(encoding="utf-8")
+        self.assertIn('out_dir = "images"', preset_text)
+        preset_path.write_text(
+            preset_text.replace('out_dir = "images"', f'out_dir = "{self.root.as_posix()}"'),
+            encoding="utf-8",
+        )
+        status, loaded = self.post(
+            "/api/load-preset", {"out_dir": "images", "filename": "ABCD1234-test.cfg"}
+        )
+        self.assertEqual(status, 200, loaded)
+        self.assertEqual(loaded["settings"]["width"], settings["width"])
+        self.assertEqual(loaded["settings"]["out_dir"], "images")
+        original = preset_path.read_bytes()
+        settings["width"] = 150
+        self.assertNotEqual(
+            self.post("/api/save-preset", {"settings": settings, "filename": "ABCD1234-test.cfg"})[0], 200
+        )
+        self.assertEqual(preset_path.read_bytes(), original)
+        self.assertEqual(
+            self.post("/api/load-preset", {"out_dir": "images", "filename": "../preset.cfg"})[0], 400
+        )
 
 
 if __name__ == "__main__":

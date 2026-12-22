@@ -12,10 +12,11 @@ These are project goals, not a claim that every requirement is already met.
 3. Generate Penrose tiling inside the inner field.
 4. Support P1, P2, and P3 tiling families.
 5. Support bleed/overlap margin beyond the inner field for trimming workflows.
-6. Emit three SVG artifacts per run:
-   - `<prefix>_borders.svg`
-   - `<prefix>_tiles_bleed.svg`
-   - `<prefix>_combined_preview.svg`
+6. Emit three SVG artifacts and a preset per save:
+   - `<id>_borders.svg`
+   - `<id>_tiles_bleed.svg`
+   - `<id>_combined_preview.svg`
+   - `<id>.cfg`
 7. Support mm/in units and a configurable minimum tile edge in the selected units.
 8. Support tile color customization, snapped to web-safe colors.
 

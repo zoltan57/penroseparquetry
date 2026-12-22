@@ -5,9 +5,8 @@
 - Package entrypoint: `penroseparquetry`
 - Explicit CLI flags override defaults in `config.py`.
 - The CLI does not load environment variables or preset files implicitly.
-- The dashboard does not discover an implicit preset file. It may receive a
-  preset only through its Python/server API and currently exports TOML presets
-  without loading them as a public CLI workflow.
+- The dashboard lists `.cfg` presets in its selected output folder and loads
+  one when requested. Loading preserves the selected output folder.
 - `resolve_settings()` and `load_preset()` in `src/penroseparquetry/settings.py`
   support explicit preset paths for Python callers.
 
@@ -24,8 +23,8 @@
 - `parabolic_apex`: 25–75 percent of the chord (default 40), used by the
   shared parabolic profile
 - `units`: `mm` | `in`
-- `width` > 0
-- `height` > 0 (defaults to width when omitted)
+- `width` must be finite and > 0
+- `height` must be finite and > 0 (defaults to width when omitted)
 - `bleed` must be finite and >= 0
 - `ngen` >= 0: requested decomposition generations; fewer are used if the
   minimum edge has already been reached
@@ -33,7 +32,7 @@
   The built-in default is 25.4 in the selected units; a blank dashboard field
   also uses that default. Zero disables the floor. The Python API helper uses
   zero when the minimum is omitted; direct `LayoutSpec` callers must supply it.
-- up to 3 border entries
+- up to 3 border entries, each with a finite, non-negative thickness
 
 `ngen` controls tile density for all three families. Once the minimum edge is
 reached, increasing `ngen` does not further refine the layout. Without a floor,
@@ -74,35 +73,36 @@ effective edge and generation count; they do not produce full layout SVGs.
 
 ## Output contract
 
-The default prefix is
-`[tiling_family]_[seed]x[ngen]_[shape][width]x[height][units]`, such as
-`P1_starx6_rectangle914x610mm`. An explicit `--prefix` or the dashboard
-filename field overrides it. Templates accept macros in square brackets, using
-configuration parameter names:
+Each successful CLI or dashboard save writes three SVGs and a TOML preset in
+one output folder, with the same randomly generated eight-character uppercase
+alphanumeric ID:
 
-```text
-[tiling_family]x[ngen]_[shape][width]x[height]
-```
+1. `<id>_borders.svg`
+2. `<id>_tiles_bleed.svg`
+3. `<id>_combined_preview.svg`
+4. `<id>.cfg`
 
-For example, `P1x6_rectangle914x610` is followed by the output suffix below.
-Do not include `*.svg` in the prefix: the suffix and extension are automatic.
-Macros use requested settings after CLI overrides, not the generator's effective
-generation count or tile edge. Defaults are resolved, including height, bleed,
-and minimum edge. Supported names are layout options (`shape`, `width`, `height`,
-`units`, `bleed`, `ngen`, `min_tile_edge`, `seed`, `rotate`, `tiling_family`),
-`edge_profile`, `parabolic_intensity`, `parabolic_apex`, `border_1` through
-`border_3`, color options in the family sections, and
-`out_dir`. Border macros use the selected bands in order and are blank for
-absent bands. Filename-invalid characters in macro values become underscores;
-for example, `5:#003300` becomes `5_#003300`. Literal path separators and
-invalid filename characters, malformed macros, and unknown names are errors.
-`prefix` cannot reference itself. The CLI rejects an empty prefix.
+The default folder is `images`, configured by `DEFAULT_OUTPUT_DIRECTORY` in
+`config.py`. The CLI accepts `--out-dir`; the dashboard accepts a relative
+folder within the working directory. The dashboard can also save a preset
+without SVGs, suggesting `<id>.cfg` and allowing a descriptive suffix after a
+hyphen, underscore, or space. Saved names use ASCII letters, digits, spaces,
+hyphens, underscores, and periods after the ID.
 
-Each successful run writes:
+The dashboard lists `.cfg` files in its selected folder; copying a preset into
+that folder makes it selectable. Loading replaces the current design after
+confirmation and retains the selected folder. The CLI does not load presets;
+the Python settings API accepts an explicit preset path. Presets containing the
+removed `[output].prefix` field are rejected.
 
-1. `<prefix>_borders.svg`
-2. `<prefix>_tiles_bleed.svg`
-3. `<prefix>_combined_preview.svg`
+Writers reserve IDs and do not replace existing files. They stage complete
+contents in the output folder, then publish using filesystem hard links; the
+filesystem must support hard links. On a publication error they remove files
+created by that attempt. Publication of four separate files is not atomic:
+a process crash or failed cleanup can leave a partial set, staging directory,
+or reservation file requiring manual inspection. Presets record resolved
+settings, not a guarantee of byte-identical output across application or
+dependency versions.
 
 The combined preview clips the tiles to the inner field and shows the borders
 in place. It is a visualization, not a cutting pattern; the separate borders
@@ -133,7 +133,7 @@ Inspect layouts before fabrication.
 The dashboard or `DEFAULT_EDGE_PROFILE` in `config.py` selects one edge style
 for the entire P1, P2, or P3 pattern: `straight`, `parabolic`, `spike`,
 `spikes-and-arcs`, or `puzzle` (a polygonal puzzle-piece approximation).
-The dashboard preset download action exports edited settings.
+The dashboard can save edited settings as a preset.
 
 The `spike` style uses small, off-center triangular points. The
 `spikes-and-arcs` style uses rounded semicircular tabs for class `0` and
@@ -156,8 +156,7 @@ profiled edge. For parabolic edges, the dashboard slider can change depth to
 slider midpoint producing straight edges. Negative values reverse the curves;
 matching boundaries remain complementary. Existing positive values retain
 their previous appearance. The slider changes only parabolic edges; its value is
-retained when another style is selected. Different intensities using the same
-prefix overwrite the same filenames.
+retained when another style is selected.
 
 Set the dashboard apex slider to 50 to center the deepest point. Values from 25 to 75 move
 it along the chord; 30 preserves the previously configured shape. The value
@@ -166,13 +165,9 @@ The apex and intensity can be adjusted independently, but some combinations
 produce intersecting or overlapping tiles; if rejected, adjust the apex or
 move intensity toward zero. The usable extremes depend on the tiling, and
 neither slider endpoint is guaranteed valid with an arbitrary setting of the
-other. Like intensity, apex position is retained when selecting another
-style and does not change the output filename.
-
-Profiled outputs add `_profiled_<style>` after the requested prefix, for
-example `trial_profiled_parabolic_tiles_bleed.svg`. Ordinary straight-edged
-files remain separate. The tiles SVG viewport includes the whole selected
-tiles, and the borders SVG is unchanged.
+other. Like intensity, apex position is retained when selecting another style.
+Every save gets a new ID regardless of profile. The tiles SVG viewport includes
+all selected whole tiles, and the borders SVG is unchanged.
 
 All profiles use straight SVG segments. The parabolic profile uses 32
 segments; before rounding, its maximum deviation from the ideal parabola is

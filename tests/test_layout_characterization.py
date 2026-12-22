@@ -371,6 +371,41 @@ class LayoutCharacterizationTests(unittest.TestCase):
                     with output_path.open(encoding="utf-8") as file:
                         self.assertEqual(file.read(), rendered)
 
+    def test_tiles_viewport_contains_every_selected_tile(self):
+        for family in ("P1", "P2", "P3"):
+            for profile in (None, "spike"):
+                with self.subTest(family=family, profile=profile):
+                    spec = LayoutSpec(
+                        shape_kind="rectangle", width=120, height=100, borders=[],
+                        bleed_margin=10, min_tile_edge=25, ngen=2,
+                        tiling_family=family, edge_profile=profile,
+                    )
+                    result = build_layout(spec)
+                    root = ElementTree.fromstring(render_tiles_bleed_svg(spec, result))
+                    x, y, width, height = map(float, root.get("viewBox").split())
+                    for tile in result.tiles:
+                        minx, miny, maxx, maxy = tile.poly.bounds
+                        self.assertGreaterEqual(minx, x - 1e-5)
+                        self.assertLessEqual(maxx, x + width + 1e-5)
+                        self.assertGreaterEqual(-maxy, y - 1e-5)
+                        self.assertLessEqual(-miny, y + height + 1e-5)
+
+    def test_nonfinite_dimensions_and_border_are_rejected(self):
+        for value in (float("nan"), float("inf"), float("-inf")):
+            for field in ("width", "height"):
+                with self.subTest(field=field, value=value):
+                    spec = LayoutSpec(shape_kind="rectangle", width=100, height=80, min_tile_edge=25)
+                    setattr(spec, field, value)
+                    with self.assertRaisesRegex(ValueError, "finite and positive"):
+                        build_layout(spec)
+            with self.subTest(field="border", value=value):
+                spec = LayoutSpec(
+                    shape_kind="rectangle", width=100, height=80, min_tile_edge=25,
+                    borders=[BorderBand(value, "#003300")],
+                )
+                with self.assertRaisesRegex(ValueError, "finite and non-negative"):
+                    build_layout(spec)
+
     def test_combined_preview_clips_tiles_to_field_without_trim_guide(self):
         svg = "{http://www.w3.org/2000/svg}"
         for shape, borders in (

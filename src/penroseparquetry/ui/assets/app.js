@@ -8,6 +8,12 @@ const summary = document.querySelector("#summary");
 const previewOptions = document.querySelector("#preview-options");
 const saveStatus = document.querySelector("#save-status");
 const saveSvg = document.querySelector("#save-svg");
+const outputFolder = document.querySelector("#out-dir");
+const presetList = document.querySelector("#preset-list");
+const loadPreset = document.querySelector("#load-preset");
+const presetDialog = document.querySelector("#preset-dialog");
+const presetFilename = document.querySelector("#preset-filename");
+const presetError = document.querySelector("#preset-error");
 const colorDefinitions = [
   ["P3", "thick_color", "Thick rhomb"], ["P3", "thin_color", "Thin rhomb"],
   ["P3", "sun_white_color", "Sun class A"], ["P3", "sun_black_color", "Sun class B"],
@@ -18,8 +24,9 @@ const colorDefinitions = [
   ["P1", "pentagon_c_color", "Pentagon C"], ["P1", "star_color", "Star"],
   ["P1", "boat_color", "Boat"], ["P1", "diamond_color", "Diamond"],
 ];
-let loaded, defaults, uiConfig, currentUnits, timer, lastSettings, lastPreviews, baseView, view;
+let loaded, defaults, uiConfig, currentUnits, profileOptions, timer, lastSettings, lastPreviews, baseView, view;
 let enabled = false, running = false, queued = false, converting = false, revision = 0;
+let presetListRevision = 0;
 
 async function request(path, data) {
   const response = await fetch(path, {
@@ -132,6 +139,9 @@ function refreshControls() {
 }
 
 function setSettings(data) {
+  profileOptions = {
+    p3_parabolic: data.p3_parabolic, p1_profiled: data.p1_profiled, p1_profile_kind: data.p1_profile_kind,
+  };
   for (const name of ["shape", "width", "height", "units", "bleed", "min_tile_edge",
     "ngen", "seed", "rotate", "tiling_family", "edge_profile", "parabolic_intensity", "parabolic_apex", "p3_color_priority",
     ...colorDefinitions.map(row => row[1])]) {
@@ -150,8 +160,7 @@ function setSettings(data) {
     form.elements[`border_color_${i}`].value = border?.color ?? uiConfig.border_color;
   }
   for (const row of document.querySelectorAll(".color-row")) row.updateColor();
-  document.querySelector("#out-dir").value = data.out_dir;
-  document.querySelector("#prefix").value = data.prefix;
+  outputFolder.value = data.out_dir;
   refreshControls();
 }
 
@@ -179,9 +188,9 @@ function collect() {
     p3_orientation_highlight: form.elements.p3_orientation_highlight.checked,
     p3_vertex_highlight: form.elements.p3_vertex_highlight.checked,
     p3_color_priority: form.elements.p3_color_priority.value,
+    ...profileOptions,
     parabolic_intensity: number("parabolic_intensity"), parabolic_apex: number("parabolic_apex"), borders: [],
-    out_dir: document.querySelector("#out-dir").value,
-    prefix: document.querySelector("#prefix").value,
+    out_dir: outputFolder.value,
   };
   for (const [, key] of colorDefinitions) data[key] = form.elements[key].value;
   for (let i = 0; i < uiConfig.max_borders; i++) {
@@ -304,33 +313,84 @@ for (const [selector, source] of [["#reset-loaded", () => loaded], ["#reset-defa
   document.querySelector(selector).addEventListener("click", () => {
     setSettings(structuredClone(source()));
     invalidate();
+    void refreshPresets();
   });
 }
 
-document.querySelector("#export-preset").addEventListener("click", async () => {
+async function refreshPresets(selected = "") {
+  const requestedRevision = ++presetListRevision;
+  const folder = outputFolder.value;
+  presetList.replaceChildren(new Option("Select a preset", ""));
+  loadPreset.disabled = true;
   try {
-    saveStatus.textContent = "Preparing preset download…";
-    const result = await request("/api/export-preset", collect());
-    const blob = new Blob([result.content], {type: "text/plain;charset=utf-8"});
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = result.filename;
-    document.body.append(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-    saveStatus.textContent = "Preset downloaded.";
+    const result = await request("/api/list-presets", {out_dir: folder});
+    if (requestedRevision !== presetListRevision || folder !== outputFolder.value) return;
+    for (const filename of result.presets) presetList.add(new Option(filename, filename));
+    presetList.value = result.presets.includes(selected) ? selected : "";
+    loadPreset.disabled = !presetList.value;
+  } catch (error) {
+    if (requestedRevision === presetListRevision) saveStatus.textContent = error.message;
+  }
+}
+
+outputFolder.addEventListener("input", () => {
+  presetListRevision++;
+  presetList.replaceChildren(new Option("Select a preset", ""));
+  loadPreset.disabled = true;
+});
+outputFolder.addEventListener("change", () => { void refreshPresets(); });
+presetList.addEventListener("change", () => { loadPreset.disabled = !presetList.value; });
+loadPreset.addEventListener("click", async () => {
+  const filename = presetList.value;
+  const folder = outputFolder.value;
+  if (!filename || !confirm("Load this preset and replace the current settings?")) return;
+  const requestedRevision = revision;
+  loadPreset.disabled = true;
+  try {
+    const result = await request("/api/load-preset", {out_dir: folder, filename});
+    if (revision !== requestedRevision || folder !== outputFolder.value || filename !== presetList.value) {
+      throw new Error("Settings changed while loading; select the preset again.");
+    }
+    loaded = result.settings;
+    setSettings(structuredClone(loaded));
+    invalidate();
+    saveStatus.textContent = `Loaded ${filename}.`;
+  } catch (error) { saveStatus.textContent = error.message; }
+  finally { loadPreset.disabled = !presetList.value; }
+});
+
+document.querySelector("#save-preset").addEventListener("click", async () => {
+  try {
+    const result = await request("/api/suggest-preset", {out_dir: outputFolder.value});
+    presetFilename.value = result.filename;
+    presetError.textContent = "";
+    presetDialog.showModal();
+    presetFilename.focus();
   } catch (error) { saveStatus.textContent = error.message; }
 });
+document.querySelector("#cancel-preset").addEventListener("click", () => presetDialog.close());
+document.querySelector("#preset-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  presetError.textContent = "";
+  try {
+    const result = await request("/api/save-preset", {settings: collect(), filename: presetFilename.value});
+    presetDialog.close();
+    saveStatus.textContent = `Saved ${result.filename}.`;
+    await refreshPresets(result.filename);
+  } catch (error) { presetError.textContent = error.message; }
+  finally { button.disabled = false; }
+});
 saveSvg.addEventListener("click", async () => {
-  if (!lastSettings || !confirm("Save the three SVG files? Existing files with the same names will be replaced.")) return;
+  if (!lastSettings || !confirm("Save the three SVG files and matching preset?")) return;
   saveSvg.disabled = true;
   try {
     saveStatus.textContent = "Saving SVGs…";
-    const data = {...lastSettings, out_dir: document.querySelector("#out-dir").value, prefix: document.querySelector("#prefix").value};
+    const data = {...lastSettings, out_dir: outputFolder.value};
     const result = await request("/api/save-svg", data);
     saveStatus.textContent = result.message;
+    await refreshPresets(`${result.id}.cfg`);
   } catch (error) { saveStatus.textContent = error.message; }
   finally { if (status.textContent === "Preview up to date.") saveSvg.disabled = false; }
 });
@@ -387,5 +447,6 @@ request("/api/bootstrap", {}).then(data => {
   if (!initialView) throw new Error("Invalid configured preview view");
   initialView.checked = true;
   setSettings(structuredClone(loaded));
+  void refreshPresets();
   document.querySelector('aside[aria-label="Design controls"]').inert = false;
 }).catch(error => { status.textContent = error.message; });

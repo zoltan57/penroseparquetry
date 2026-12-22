@@ -109,8 +109,8 @@ class LayoutResult:
 
 
 def make_outer_shape(spec: LayoutSpec) -> Polygon:
-    if spec.width <= 0 or spec.height <= 0:
-        raise ValueError("Shape width and height must be positive")
+    if not all(math.isfinite(value) and value > 0 for value in (spec.width, spec.height)):
+        raise ValueError("Shape width and height must be finite and positive")
     if spec.shape_kind == "circle":
         return Point(0.0, 0.0).buffer(spec.width / 2.0, quad_segs=_SHAPE_QUAD_SEGMENTS)
     if spec.shape_kind == "oval":
@@ -137,8 +137,8 @@ def build_borders_and_field(spec: LayoutSpec):
     bands: list[tuple[Polygon, str]] = []
 
     for band in spec.borders:
-        if band.thickness < 0:
-            raise ValueError("Border thickness cannot be negative")
+        if not math.isfinite(band.thickness) or band.thickness < 0:
+            raise ValueError("Border thickness must be finite and non-negative")
         if band.thickness == 0:
             continue
         inner = current.buffer(-band.thickness, join_style="mitre", quad_segs=_SHAPE_QUAD_SEGMENTS)
@@ -340,14 +340,12 @@ def render_tiles_bleed_svg(spec: LayoutSpec, result: LayoutResult) -> str:
     stroke_tile = defaults.TILE_STROKE_WIDTH[u]
 
     bounds = result.bleed_zone.bounds
-    if spec.p3_parabolic or spec.p1_profiled or spec.edge_profile is not None:
-        # Include whole profiled tiles without changing the straight-tile viewport.
-        for tile in result.tiles:
-            minx, miny, maxx, maxy = tile.poly.bounds
-            bounds = (
-                min(bounds[0], minx), min(bounds[1], miny),
-                max(bounds[2], maxx), max(bounds[3], maxy),
-            )
+    for tile in result.tiles:
+        minx, miny, maxx, maxy = tile.poly.bounds
+        bounds = (
+            min(bounds[0], minx), min(bounds[1], miny),
+            max(bounds[2], maxx), max(bounds[3], maxy),
+        )
     lines = _svg_header(bounds, pad, u)
     lines.append(f'  <g id="veneer_tiles" stroke="{defaults.TILE_OUTLINE_COLOR}" stroke-width="{stroke_tile}">')
     for t in result.tiles:

@@ -63,8 +63,8 @@
       <section class="output">
         <h2>Save</h2>
         <label>Output folder <span class="hint">(relative to the working directory)</span><input id="out-dir" type="text"></label>
-        <label>Filename template<input id="prefix" type="text"></label>
-        <div class="button-row"><button type="button" id="save-svg" disabled>Save three SVGs</button><button type="button" id="export-preset">Download preset (.cfg)</button></div>
+        <label>Preset<select id="preset-list"><option value="">Select a preset</option></select></label>
+        <div class="button-row"><button type="button" id="load-preset" disabled>Load preset</button><button type="button" id="save-svg" disabled>Save three SVGs</button><button type="button" id="save-preset">Save preset</button></div>
         <p id="save-status" role="status"></p>
       </section>
     </aside>
@@ -81,5 +81,14 @@
       <div id="preview" aria-label="SVG preview; drag to pan and use the mouse wheel to zoom"><p id="placeholder">Your generated layout will appear here.</p></div>
     </section>
   </main>
+  <dialog id="preset-dialog" aria-labelledby="preset-dialog-title">
+    <form id="preset-form">
+      <h2 id="preset-dialog-title">Save preset</h2>
+      <label>Filename <input id="preset-filename" type="text" required></label>
+      <p class="hint">Keep the eight-character ID; add a description after a hyphen, underscore, or space.</p>
+      <p id="preset-error" role="alert"></p>
+      <div class="button-row"><button type="submit" class="primary">Save</button><button type="button" id="cancel-preset">Cancel</button></div>
+    </form>
+  </dialog>
 </body>
 </html>
