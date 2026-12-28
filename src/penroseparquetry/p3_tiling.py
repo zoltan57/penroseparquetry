@@ -24,7 +24,7 @@ from . import config as defaults
 from .edge_profiles import (
     PROFILE_KINDS, ProfileKind, profiled_edge, validate_parabolic_apex, validate_parabolic_intensity,
 )
-from .penrose_workflow import PenroseRequest, generate_half_tile_patch
+from .penrose_workflow import PenroseRequest, PenroseResult, generate_half_tile_patch
 
 
 _PHI = (1 + math.sqrt(5)) / 2
@@ -288,7 +288,7 @@ def generate_p3(
     orientation_coloring: bool,
     vertex_coloring: bool,
     color_priority: tuple[str, ...],
-) -> tuple[list[tuple[str, Polygon]], float, int]:
+) -> PenroseResult:
     """Generate whole P3 tiles covering a disk centered at the origin."""
     if any(value is None for value in (
         min_edge, target_radius, ngen, seed_kind, rotation_deg, parabolic,

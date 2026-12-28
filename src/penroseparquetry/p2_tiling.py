@@ -21,7 +21,7 @@ from . import config as defaults
 from .edge_profiles import (
     PROFILE_KINDS, ProfileKind, profiled_edge, validate_parabolic_apex, validate_parabolic_intensity,
 )
-from .penrose_workflow import PenroseRequest, generate_half_tile_patch
+from .penrose_workflow import PenroseRequest, PenroseResult, generate_half_tile_patch
 
 
 _PHI = (1 + math.sqrt(5)) / 2
@@ -163,7 +163,7 @@ def generate_p2(
     profile_kind: ProfileKind | None,
     parabolic_intensity: float,
     parabolic_apex: float,
-) -> tuple[list[tuple[str, Polygon]], float, int]:
+) -> PenroseResult:
     """Generate whole kites and darts covering a disk centered at the origin.
 
     The edge is the shorter side of each tile. Each generation applies a

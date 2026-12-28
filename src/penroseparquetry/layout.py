@@ -105,6 +105,13 @@ class LayoutResult:
     overlap_count: int
 
 
+@dataclass(frozen=True)
+class TilePolygonRecord:
+    vertices: tuple[tuple[float, float], ...]
+    tile_kind: str
+    color_role: str
+
+
 def make_outer_shape(spec: LayoutSpec) -> Polygon:
     if not all(math.isfinite(value) and value > 0 for value in (spec.width, spec.height)):
         raise ValueError("Shape width and height must be finite and positive")
@@ -159,7 +166,7 @@ def resolve_min_tile_edge(spec: LayoutSpec) -> float:
 
 
 def _build_tile_pieces(
-    raw_tiles: Iterable[tuple[str, Polygon]],
+    raw_tiles: Iterable[TilePolygonRecord],
     colors: dict[str, str],
     field: Polygon,
     bleed_zone: Polygon,
@@ -167,20 +174,41 @@ def _build_tile_pieces(
     pieces: list[TilePiece] = []
     interior_count = 0
     overlap_count = 0
-    for tile_type, poly in raw_tiles:
+    for tile in raw_tiles:
+        poly = Polygon(tile.vertices)
         if poly.is_empty or not poly.intersects(bleed_zone):
             continue
         try:
-            color = normalize_color(colors[tile_type])
+            color = normalize_color(colors[tile.color_role])
         except KeyError as exc:
-            raise ValueError(f"Missing color for tile type {tile_type}") from exc
+            raise ValueError(f"Missing color for tile type {tile.color_role}") from exc
         is_full_interior = poly.within(field)
         if is_full_interior:
             interior_count += 1
         else:
             overlap_count += 1
-        pieces.append(TilePiece(tile_type, color, poly, is_full_interior))
+        pieces.append(TilePiece(tile.tile_kind, color, poly, is_full_interior))
     return pieces, interior_count, overlap_count
+
+
+def _record_from_polygon(
+    tile_kind: str,
+    poly: Polygon,
+    color_role: str | None = None,
+) -> TilePolygonRecord:
+    return TilePolygonRecord(
+        vertices=tuple((x, y) for x, y in poly.exterior.coords[:-1]),
+        tile_kind=tile_kind,
+        color_role=color_role if color_role is not None else tile_kind,
+    )
+
+
+def _base_kind_for_p3(color_role: str) -> str:
+    if color_role.startswith("p3_thick"):
+        return "p3_thick"
+    if color_role.startswith("p3_thin"):
+        return "p3_thin"
+    raise ValueError(f"Unknown P3 tile kind {color_role}")
 
 
 def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
@@ -202,7 +230,7 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
             if missing:
                 raise ValueError(f"Missing P3 {rule} colors: {', '.join(missing)}")
     max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
-    raw_tiles, effective_edge, effective_ngen = generate_p3(
+    generated, effective_edge, effective_ngen = generate_p3(
         min_edge=resolve_min_tile_edge(spec),
         target_radius=max_r,
         ngen=spec.ngen,
@@ -217,6 +245,10 @@ def generate_p3_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         vertex_coloring=spec.p3_vertex_highlight,
         color_priority=spec.p3_color_priority,
     )
+    raw_tiles = [
+        _record_from_polygon(_base_kind_for_p3(color_role), polygon, color_role)
+        for color_role, polygon in generated
+    ]
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles,
         {
@@ -244,31 +276,17 @@ def build_layout(spec: LayoutSpec) -> LayoutResult:
     if spec.p1_profiled and spec.tiling_family != "P1":
         raise ValueError("Profiled edges are available only for P1")
     outer, bands, field, bleed_zone = build_borders_and_field(spec)
-    if spec.tiling_family == "P3":
-        tiles, interior_count, overlap_count, eff_edge, eff_ngen = generate_p3_tiles(
+    generators = {
+        "P3": generate_p3_tiles,
+        "P2": generate_p2_tiles,
+        "P1": generate_p1_tiles,
+    }
+    try:
+        tiles, interior_count, overlap_count, eff_edge, eff_ngen = generators[spec.tiling_family](
             spec, field, bleed_zone
         )
-    elif spec.tiling_family == "P1":
-        tiles, interior_count, overlap_count, eff_edge, eff_ngen = generate_p1_tiles(
-            spec, field, bleed_zone
-        )
-    elif spec.tiling_family == "P2":
-        max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
-        raw_tiles, eff_edge, eff_ngen = generate_p2(
-            min_edge=resolve_min_tile_edge(spec),
-            target_radius=max_r,
-            ngen=spec.ngen,
-            seed_kind=spec.seed_kind,
-            rotation_deg=spec.rotation_deg,
-            profile_kind=spec.edge_profile,
-            parabolic_intensity=spec.parabolic_intensity,
-            parabolic_apex=spec.parabolic_apex,
-        )
-        tiles, interior_count, overlap_count = _build_tile_pieces(
-            raw_tiles, spec.tile_colors, field, bleed_zone
-        )
-    else:
-        raise ValueError(f"Unsupported tiling_family: {spec.tiling_family}")
+    except KeyError as exc:
+        raise ValueError(f"Unsupported tiling_family: {spec.tiling_family}") from exc
 
     return LayoutResult(
         outer=outer,
@@ -426,7 +444,7 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
     max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
 
     min_edge = resolve_min_tile_edge(spec)
-    raw_tiles, effective_edge, effective_generations = generate_p1(
+    generated, effective_edge, effective_generations = generate_p1(
         min_edge=min_edge,
         target_radius=max_r,
         ngen=spec.ngen,
@@ -437,7 +455,27 @@ def generate_p1_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
         parabolic_intensity=spec.parabolic_intensity,
         parabolic_apex=spec.parabolic_apex,
     )
+    raw_tiles = [_record_from_polygon(kind, polygon) for kind, polygon in generated]
 
+    pieces, interior_count, overlap_count = _build_tile_pieces(
+        raw_tiles, spec.tile_colors, field, bleed_zone
+    )
+    return pieces, interior_count, overlap_count, effective_edge, effective_generations
+
+
+def generate_p2_tiles(spec: LayoutSpec, field: Polygon, bleed_zone: Polygon):
+    max_r = max(math.hypot(x, y) for x, y in bleed_zone.exterior.coords)
+    generated, effective_edge, effective_generations = generate_p2(
+        min_edge=resolve_min_tile_edge(spec),
+        target_radius=max_r,
+        ngen=spec.ngen,
+        seed_kind=spec.seed_kind,
+        rotation_deg=spec.rotation_deg,
+        profile_kind=spec.edge_profile,
+        parabolic_intensity=spec.parabolic_intensity,
+        parabolic_apex=spec.parabolic_apex,
+    )
+    raw_tiles = [_record_from_polygon(kind, polygon) for kind, polygon in generated]
     pieces, interior_count, overlap_count = _build_tile_pieces(
         raw_tiles, spec.tile_colors, field, bleed_zone
     )

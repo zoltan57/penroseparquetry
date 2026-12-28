@@ -61,10 +61,11 @@ def grow_patch(
     assess: Callable[[_Tile], tuple[bool, _Assessment]],
     decompose: Callable[[_Tile], _Tile],
 ) -> tuple[_Tile, _Assessment, int]:
+    max_generations = ngen
     generations = 0
     while True:
         ready, assessment = assess(tiles)
-        if ready or generations == ngen:
+        if ready or generations >= max_generations:
             return tiles, assessment, generations
         tiles = decompose(tiles)
         generations += 1

@@ -258,6 +258,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=argparse.SUPPRESS,
         help="Output directory for SVG files and preset",
     )
+    parser.add_argument(
+        "--preset",
+        type=Path,
+        default=None,
+        help="Preset .cfg file to load before applying CLI overrides",
+    )
     return parser
 
 
@@ -266,7 +272,7 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
-        merged = resolve_settings(None, _build_cli_overrides(args))
+        merged = resolve_settings(args.preset, _build_cli_overrides(args))
         spec = layout_spec_from_settings(merged)
         units = spec.units
         result = build_layout(spec)

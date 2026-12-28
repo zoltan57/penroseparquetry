@@ -20,7 +20,7 @@ from shapely.geometry.base import BaseGeometry
 from . import config as defaults
 from .edge_profiles import PROFILE_KINDS, ProfileKind, profiled_edge as _profiled_edge
 from .edge_profiles import validate_parabolic_apex, validate_parabolic_intensity
-from .penrose_workflow import PenroseRequest, grow_patch, validated_coverage
+from .penrose_workflow import PenroseRequest, PenroseResult, grow_patch, validated_coverage
 
 PentagonKind = Literal["p1_pentagon_a", "p1_pentagon_b", "p1_pentagon_c"]
 TileKind = Literal[
@@ -245,7 +245,7 @@ def generate_p1(
     profile_kind: ProfileKind,
     parabolic_intensity: float,
     parabolic_apex: float,
-) -> tuple[list[tuple[str, Polygon]], float, int]:
+) -> PenroseResult:
     """Generate whole P1 tiles covering a disk centered at the origin.
 
     The returned generation count is the number of phi-squared decomposition
