@@ -52,6 +52,7 @@ let selectedPaletteId = null;
 let loaded, defaults, uiConfig, currentUnits, profileOptions, timer, lastSettings, lastPreviews, baseView, view;
 let enabled = false, running = false, queued = false, converting = false, revision = 0;
 let presetListRevision = 0;
+let currentOutputId = "";
 
 async function request(path, data) {
   const response = await fetch(path, {
@@ -328,6 +329,7 @@ async function generatePreview() {
     lastPreviews = previews;
     showPreview();
     lastSettings = settings;
+    currentOutputId = typeof result.output_id === "string" ? result.output_id : "";
     saveSvg.disabled = false;
     savePng.disabled = false;
     const edge = `${result.requested_edge} ${result.units}${result.edge_is_default ? ", configured default" : ""}`;
@@ -550,8 +552,12 @@ loadPreset.addEventListener("click", async () => {
 
 document.querySelector("#save-preset").addEventListener("click", async () => {
   try {
-    const result = await request("/api/suggest-preset", {out_dir: outputFolder.value});
-    presetFilename.value = result.filename;
+    if (currentOutputId) {
+      presetFilename.value = `${currentOutputId}.cfg`;
+    } else {
+      const result = await request("/api/suggest-preset", {out_dir: outputFolder.value});
+      presetFilename.value = result.filename;
+    }
     presetError.textContent = "";
     presetDialog.showModal();
     presetFilename.focus();
@@ -564,7 +570,7 @@ document.querySelector("#preset-form").addEventListener("submit", async event =>
   button.disabled = true;
   presetError.textContent = "";
   try {
-    const result = await request("/api/save-preset", {settings: collect(), filename: presetFilename.value});
+    const result = await request("/api/save-preset", {settings: collect(), filename: presetFilename.value.trim()});
     presetDialog.close();
     saveStatus.textContent = `Saved ${result.filename}.`;
     await refreshPresets(result.filename);
@@ -668,6 +674,7 @@ savePng.addEventListener("click", async () => {
         "Content-Type": "image/png",
         "X-Dashboard-Token": token,
         "X-Output-Directory-Base64": encodeHeaderValue(outputFolder.value),
+        ...(currentOutputId ? {"X-Output-Id": currentOutputId} : {}),
       },
       body: png,
     });
@@ -690,9 +697,10 @@ saveSvg.addEventListener("click", async () => {
   savePng.disabled = true;
   try {
     saveStatus.textContent = "Saving SVGs…";
-    const data = {...lastSettings, out_dir: outputFolder.value};
+    const data = {...lastSettings, out_dir: outputFolder.value, output_id: currentOutputId || undefined};
     const result = await request("/api/save-svg", data);
     saveStatus.textContent = result.message;
+    currentOutputId = result.id;
     await refreshPresets(`${result.id}.cfg`);
   } catch (error) { saveStatus.textContent = error.message; }
   finally {

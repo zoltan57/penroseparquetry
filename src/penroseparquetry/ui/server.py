@@ -16,7 +16,7 @@ from ..settings import (
     default_settings,
     layout_spec_from_settings,
 )
-from ..output import save_design, save_png, save_preset, suggest_output_id
+from ..output import save_design, save_png, save_preset, suggest_output_id, validate_output_id
 from ..layout import (
     render_borders_svg,
     render_tiles_bleed_svg,
@@ -41,6 +41,7 @@ class DashboardServer(ThreadingHTTPServer):
         self.defaults = settings_from_spec(layout_spec_from_settings(default_values), default_values)
         self.loaded = settings_from_preset(self.preset)
         self.token = secrets.token_urlsafe(32)
+        self.current_output_id: str | None = None
         self.generation_lock = threading.Lock()
         super().__init__((defaults.DASHBOARD_HOST, port), DashboardHandler)
 
@@ -117,10 +118,12 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 except (ValueError, UnicodeDecodeError) as exc:
                     raise ValueError("Invalid output folder encoding") from exc
                 folder = output_directory(self.server.root, folder_name)
+                output_id_header = self.headers.get("X-Output-Id", "")
+                output_id = validate_output_id(output_id_header) if output_id_header else None
                 data = self.rfile.read(length)
                 if len(data) != length:
                     raise ValueError("Incomplete PNG image")
-                output_id = save_png(folder, data)
+                output_id = save_png(folder, data, output_id=output_id)
                 self._json(200, {"id": output_id, "message": f"Saved PNG {output_id}.png"})
             except ValueError as exc:
                 self._json(400, {"error": f"Validation: {exc}"})
@@ -194,10 +197,11 @@ class DashboardHandler(BaseHTTPRequestHandler):
         if self.path == "/api/save-preset":
             if not isinstance(data, dict) or not isinstance(data.get("filename"), str):
                 raise ValueError("Preset filename must be text")
+            filename = data["filename"].strip()
             values, spec = parse_settings(data.get("settings"))
             folder = output_directory(self.server.root, values["out_dir"])
-            save_preset(folder, data["filename"], values, DashboardState(spec).to_layout_spec())
-            return {"filename": data["filename"]}
+            save_preset(folder, filename, values, DashboardState(spec).to_layout_spec())
+            return {"filename": filename}
         values, spec = parse_settings(data)
         if self.path == "/api/convert-mm" or self.path == "/api/convert-in":
             units = "mm" if self.path.endswith("-mm") else "in"
@@ -208,6 +212,8 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 image = render_preview(PreviewRequest(DashboardState(spec), None))
                 tiles_svg = render_tiles_bleed_svg(image.spec, image.layout)
                 borders_svg = render_borders_svg(image.spec, image.layout)
+                folder = output_directory(self.server.root, values["out_dir"])
+                self.server.current_output_id = suggest_output_id(folder)
             return {
                 "svg": image.svg, "tiles_bleed_svg": tiles_svg, "borders_svg": borders_svg,
                 "edge": image.layout.effective_tile_edge,
@@ -215,12 +221,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
                 "requested_edge": resolve_min_tile_edge(image.spec),
                 "edge_is_default": values["min_tile_edge"] is None,
                 "requested_ngen": image.spec.ngen,
+                "output_id": self.server.current_output_id,
             }
         if self.path == "/api/save-svg":
             folder = output_directory(self.server.root, values["out_dir"])
+            requested_id = (
+                validate_output_id(data["output_id"])
+                if isinstance(data, dict) and isinstance(data.get("output_id"), str)
+                else self.server.current_output_id
+            )
             with self.server.generation_lock:
                 image = render_preview(PreviewRequest(DashboardState(spec), None))
-                output_id = save_design(folder, values, image.spec, image.layout)
+                output_id = save_design(folder, values, image.spec, image.layout, output_id=requested_id)
             return {"id": output_id, "message": f"Saved three SVGs and {output_id}.cfg"}
         raise ValueError("Unknown request")
 

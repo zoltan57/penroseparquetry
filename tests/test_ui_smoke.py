@@ -3,6 +3,7 @@ import json
 import tempfile
 import threading
 from pathlib import Path
+import re
 from xml.etree import ElementTree
 
 from penroseparquetry.settings import load_preset
@@ -94,6 +95,7 @@ def test_ui_preview_exercises_pipeline_and_returns_svg_payloads():
         settings["tiling_family"] = "P1"
         status, payload = _post(server, "/api/preview", settings)
         assert status == 200
+        assert re.fullmatch(r"[A-Z0-9]{8}", payload["output_id"])
         assert payload["ngen"] >= 0
         assert payload["requested_ngen"] >= payload["ngen"]
         for key in ("svg", "tiles_bleed_svg", "borders_svg"):
@@ -109,13 +111,24 @@ def test_ui_save_preset_serializes_without_mutating_source_preset():
         status, bootstrap = _post(server, "/api/bootstrap", {})
         assert status == 200
         settings = bootstrap["loaded"]
+        preview_status, preview = _post(server, "/api/preview", settings)
+        assert preview_status == 200
+        output_id = preview["output_id"]
+        assert re.fullmatch(r"[A-Z0-9]{8}", output_id)
+
+        svg_status, svg_payload = _post(server, "/api/save-svg", {**settings, "output_id": output_id})
+        assert svg_status == 200
+        assert svg_payload["id"] == output_id
+
         settings["width"] = 150
+        filename = f"{output_id}_p1_circle.cfg"
         status, payload = _post(
             server,
             "/api/save-preset",
-            {"settings": settings, "filename": "ABCD1234-smoke.cfg"},
+            {"settings": settings, "filename": filename},
         )
         assert status == 200
+        assert payload["filename"] == filename
         exported = load_preset(source_preset.parent / "images" / payload["filename"])
         assert exported["width"] == 150
         assert source_preset.read_bytes() == source_before
