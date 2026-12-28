@@ -27,7 +27,8 @@ Potential future work:
 - Additional outer shapes (for example pentagons, hexagons, octagons).
 - Advanced edge/face geometry (curved/parabolic variants and other custom forms).
 - Expanded material/color workflows (for example veneer-sample-driven palettes).
-- Enhancements to the local dashboard.
+- Do not expand dashboard UI features in V1; keep existing
+  `penroseparquetry-ui` smoke tests intact.
 - Independent generators for additional aperiodic tilings and other parquetry
   patterns, following the [planned architecture](architecture.md#planned-pattern-generator-architecture).
 
