@@ -1,9 +1,42 @@
 import math
 
+import pytest
+from shapely.geometry import Point
+from shapely.ops import unary_union
+
 from penroseparquetry import build_layout, create_layout_spec
 from penroseparquetry.p1_tiling import generate_p1
 from penroseparquetry.p2_tiling import generate_p2
 from penroseparquetry.p3_tiling import generate_p3
+
+
+@pytest.mark.parametrize(
+    ("seed", "profile", "min_edge", "ngen", "expected_generations"),
+    [
+        ("star", None, 0, 2, 2),
+        ("sun", "spike", 25, 0, 0),
+        ("star", "parabolic", 25, 4, None),
+        ("sun", None, 25, 4, None),
+    ],
+)
+def test_p1_coverage_with_scaling_and_profiles(seed, profile, min_edge, ngen, expected_generations):
+    tiles, edge, generations = generate_p1(
+        min_edge, 80, ngen, seed, 23,
+        profiled=profile is not None, profile_kind=profile or "spike",
+        parabolic_intensity=100, parabolic_apex=30,
+    )
+    polygons = [polygon for _, polygon in tiles]
+    coverage = unary_union(polygons)
+    assert polygons and all(polygon.is_valid and not polygon.is_empty for polygon in polygons)
+    assert Point(0, 0).buffer(80).difference(coverage).area < edge**2 * 1e-8
+    assert sum(polygon.area for polygon in polygons) - coverage.area < edge**2 * 1e-8
+    if expected_generations is not None:
+        assert generations == expected_generations
+        if min_edge:
+            assert edge > min_edge
+    else:
+        assert generations < ngen
+        assert edge == min_edge
 
 
 def test_ngen_zero_returns_valid_seed_coverage():

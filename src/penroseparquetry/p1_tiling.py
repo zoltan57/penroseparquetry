@@ -234,6 +234,75 @@ def decompose(tile: MarkedTile) -> tuple[MarkedTile, ...]:
     return decompose_diamond(tile.vertices)
 
 
+def _patch_polygons(
+    patch: tuple[MarkedTile, ...],
+    side: float,
+    rotation: complex,
+    profiled: bool,
+    profile_kind: ProfileKind,
+    parabolic_intensity: float,
+    parabolic_apex: float,
+) -> list[Polygon]:
+    polygons = []
+    for tile in patch:
+        vertices = tile.vertices
+        if profiled:
+            vertices = tuple(
+                point
+                for index, start in enumerate(tile.vertices)
+                for point in _profiled_edge(
+                    start, tile.vertices[(index + 1) % len(tile.vertices)],
+                    tile.edge_labels[index], profile_kind, parabolic_intensity, parabolic_apex,
+                )[:-1]
+            )
+        polygon = Polygon([
+            (point.real, point.imag)
+            for point in (vertex * rotation for vertex in vertices)
+        ])
+        try:
+            polygons.append(set_precision(polygon, side * defaults.COORDINATE_GRID_RATIO))
+        except GEOSException as exc:
+            if not profiled or profile_kind != "parabolic" or polygon.is_valid:
+                raise
+            raise ValueError(
+                "Parabolic edges intersect; adjust the apex or move intensity toward 0%"
+            ) from exc
+    return polygons
+
+
+def _refine_patch(patch: tuple[MarkedTile, ...]) -> tuple[MarkedTile, ...]:
+    child_count = sum(_CHILD_COUNTS[tile.tile_type] for tile in patch)
+    if child_count > _MAX_TILES:
+        raise ValueError(
+            f"P1 requested generations require more than {_MAX_TILES} tiles; "
+            "increase min_tile_edge, reduce ngen, or reduce the layout size"
+        )
+    enlarged = (
+        MarkedTile(tile.tile_type, tuple(vertex * PHI**2 for vertex in tile.vertices), tile.edge_labels)
+        for tile in patch
+    )
+    return tuple(child for parent in enlarged for child in decompose(parent))
+
+
+def _scale_patch_to_cover(
+    tiles: tuple[MarkedTile, ...], coverage: BaseGeometry, radius: float, side: float,
+) -> tuple[tuple[MarkedTile, ...], float]:
+    if not coverage.covers(Point(0, 0)):
+        raise ValueError("P1 decomposition could not cover the requested region")
+    inradius = coverage.boundary.distance(Point(0, 0))
+    if inradius <= 0:
+        raise ValueError("P1 decomposition has no covered area around the origin")
+    factor = radius / inradius * (1 + defaults.COVERAGE_SCALE_MARGIN)
+    scaled_side = side * factor
+    if not math.isfinite(factor) or not math.isfinite(scaled_side * scaled_side):
+        raise ValueError("P1 layout is outside the supported numeric range")
+    scaled_tiles = tuple(
+        MarkedTile(tile.tile_type, tuple(vertex * factor for vertex in tile.vertices), tile.edge_labels)
+        for tile in tiles
+    )
+    return scaled_tiles, scaled_side
+
+
 def generate_p1(
     min_edge: float,
     target_radius: float,
@@ -279,65 +348,15 @@ def generate_p1(
     target = Point(0, 0).buffer(radius, quad_segs=quad_segments)
 
     def assess(patch: tuple[MarkedTile, ...]) -> tuple[bool, tuple[list[Polygon], BaseGeometry]]:
-        def polygon_vertices(tile: MarkedTile) -> tuple[complex, ...]:
-            if not profiled:
-                return tile.vertices
-            return tuple(
-                point
-                for index, start in enumerate(tile.vertices)
-                for point in _profiled_edge(
-                    start, tile.vertices[(index + 1) % len(tile.vertices)],
-                    tile.edge_labels[index], profile_kind, parabolic_intensity, parabolic_apex,
-                )[:-1]
-            )
-
-        polygons = []
-        for tile in patch:
-            polygon = Polygon([
-                (point.real, point.imag)
-                for point in (vertex * rotation for vertex in polygon_vertices(tile))
-            ])
-            try:
-                polygons.append(set_precision(polygon, grid))
-            except GEOSException as exc:
-                if not profiled or profile_kind != "parabolic" or polygon.is_valid:
-                    raise
-                raise ValueError(
-                    "Parabolic edges intersect; adjust the apex or move intensity toward 0%"
-                ) from exc
+        polygons = _patch_polygons(
+            patch, side, rotation, profiled, profile_kind, parabolic_intensity, parabolic_apex,
+        )
         coverage = validated_coverage(polygons, side, "P1")
         return has_min_edge and target.difference(coverage).area <= side * side * defaults.COVERAGE_AREA_TOLERANCE, (polygons, coverage)
 
-    def refine(patch: tuple[MarkedTile, ...]) -> tuple[MarkedTile, ...]:
-        child_count = sum(_CHILD_COUNTS[tile.tile_type] for tile in patch)
-        if child_count > _MAX_TILES:
-            raise ValueError(
-                f"P1 requested generations require more than {_MAX_TILES} tiles; "
-                "increase min_tile_edge, reduce ngen, or reduce the layout size"
-            )
-        enlarged = (
-            MarkedTile(tile.tile_type, tuple(vertex * PHI**2 for vertex in tile.vertices), tile.edge_labels)
-            for tile in patch
-        )
-        return tuple(child for parent in enlarged for child in decompose(parent))
-
-    tiles, (polygons, coverage), generations = grow_patch(tiles, ngen, assess, refine)
+    tiles, (polygons, coverage), generations = grow_patch(tiles, ngen, assess, _refine_patch)
     if not has_min_edge or target.difference(coverage).area > side * side * defaults.COVERAGE_AREA_TOLERANCE:
-        if not coverage.covers(Point(0, 0)):
-            raise ValueError("P1 decomposition could not cover the requested region")
-        inradius = coverage.boundary.distance(Point(0, 0))
-        if inradius <= 0:
-            raise ValueError("P1 decomposition has no covered area around the origin")
-        factor = radius / inradius * (1 + defaults.COVERAGE_SCALE_MARGIN)
-        scaled_side = side * factor
-        if not math.isfinite(factor) or not math.isfinite(scaled_side * scaled_side):
-            raise ValueError("P1 layout is outside the supported numeric range")
-        side = scaled_side
-        grid = side * defaults.COORDINATE_GRID_RATIO
-        tiles = tuple(
-            MarkedTile(tile.tile_type, tuple(vertex * factor for vertex in tile.vertices), tile.edge_labels)
-            for tile in tiles
-        )
+        tiles, side = _scale_patch_to_cover(tiles, coverage, radius, side)
         _, (polygons, coverage) = assess(tiles)
         if target.difference(coverage).area > side * side * defaults.COVERAGE_AREA_TOLERANCE:
             raise ValueError("P1 decomposition could not cover the requested region")
