@@ -273,6 +273,119 @@ def _profiled_polygons(
     return polygons
 
 
+def _validate_generate_p3_options(
+    min_edge: float,
+    target_radius: float,
+    ngen: int,
+    seed_kind: str,
+    rotation_deg: float,
+    parabolic: bool,
+    profile_kind: ProfileKind | None,
+    parabolic_intensity: float,
+    parabolic_apex: float,
+    sun_coloring: bool,
+    orientation_coloring: bool,
+    vertex_coloring: bool,
+    color_priority: tuple[str, ...],
+) -> None:
+    if any(value is None for value in (
+        min_edge, target_radius, ngen, seed_kind, rotation_deg, parabolic,
+        parabolic_intensity, parabolic_apex, sun_coloring, orientation_coloring,
+        vertex_coloring, color_priority,
+    )):
+        raise ValueError("generate_p3 arguments cannot be None except profile_kind")
+    if profile_kind is not None and profile_kind not in PROFILE_KINDS:
+        raise ValueError(f"Unknown edge profile: {profile_kind}")
+    validate_parabolic_intensity(parabolic_intensity)
+    validate_parabolic_apex(parabolic_apex)
+    if parabolic and profile_kind is not None:
+        raise ValueError("Choose only one P3 edge profile")
+    validate_color_priority(color_priority)
+
+
+def _build_p3_polygons(
+    tiles: list[_Rhomb],
+    edge: float,
+    rotation: complex,
+    *,
+    parabolic: bool,
+    profile_kind: ProfileKind | None,
+    parabolic_intensity: float,
+    parabolic_apex: float,
+) -> list[Polygon]:
+    if profile_kind is not None:
+        return _profiled_polygons(tiles, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex)
+    return _parabolic_polygons(tiles, edge, rotation) if parabolic else _polygons(tiles, edge, rotation)
+
+
+def _expand_generated_tiles(seed_kind: str, generations: int) -> list[_Rhomb]:
+    tiles = _seed(seed_kind)
+    for _ in range(generations):
+        tiles = _inflate(tiles)
+    return tiles
+
+
+def _classify_coloring_matches(
+    tile: _Rhomb,
+    *,
+    sun_coloring: bool,
+    orientation_coloring: bool,
+    vertex_coloring: bool,
+    white_suns: set[tuple[float, float]],
+    black_suns: set[tuple[float, float]],
+    valences: dict[tuple[float, float], int],
+) -> dict[str, str]:
+    matches: dict[str, str] = {}
+    if sun_coloring and tile.kind == "p3_thick":
+        on_white = _point_key(tile.white) in white_suns
+        on_black = _point_key(tile.black) in black_suns
+        if on_white and on_black:
+            raise ValueError("P3 sun-color classification is ambiguous for a thick rhomb")
+        if on_white or on_black:
+            matches["sun"] = "p3_thick_sun_white" if on_white else "p3_thick_sun_black"
+    if orientation_coloring:
+        matches["orientation"] = f"{tile.kind}_orientation_{_orientation(tile)}"
+    if vertex_coloring:
+        counts = [valences[_point_key(point)] for point in tile.vertices() if _point_key(point) in valences]
+        if counts:
+            highest = max(counts)
+            if highest not in range(3, 8):
+                raise ValueError(f"Unsupported P3 vertex valence: {highest}")
+            matches["vertex"] = f"{tile.kind}_vertex_{highest}"
+    return matches
+
+
+def _apply_optional_coloring(
+    generated: list[tuple[str, Polygon]],
+    seed_kind: str,
+    generations: int,
+    *,
+    sun_coloring: bool,
+    orientation_coloring: bool,
+    vertex_coloring: bool,
+    color_priority: tuple[str, ...],
+) -> list[tuple[str, Polygon]]:
+    tiles = _expand_generated_tiles(seed_kind, generations)
+    if len(tiles) != len(generated):
+        raise ValueError("P3 sun-color classification did not match generated tile count")
+    white_suns, black_suns = _sun_centers(tiles) if sun_coloring else (set(), set())
+    valences = _vertex_valences(tiles) if vertex_coloring else {}
+    labeled: list[tuple[str, Polygon]] = []
+    for tile, (_, polygon) in zip(tiles, generated):
+        matches = _classify_coloring_matches(
+            tile,
+            sun_coloring=sun_coloring,
+            orientation_coloring=orientation_coloring,
+            vertex_coloring=vertex_coloring,
+            white_suns=white_suns,
+            black_suns=black_suns,
+            valences=valences,
+        )
+        color_kind = next((matches[rule] for rule in color_priority if rule in matches), tile.kind)
+        labeled.append((color_kind, polygon))
+    return labeled
+
+
 def generate_p3(
     min_edge: float,
     target_radius: float,
@@ -290,24 +403,33 @@ def generate_p3(
     color_priority: tuple[str, ...],
 ) -> PenroseResult:
     """Generate whole P3 tiles covering a disk centered at the origin."""
-    if any(value is None for value in (
-        min_edge, target_radius, ngen, seed_kind, rotation_deg, parabolic,
-        parabolic_intensity, parabolic_apex, sun_coloring, orientation_coloring,
-        vertex_coloring, color_priority,
-    )):
-        raise ValueError("generate_p3 arguments cannot be None except profile_kind")
-    if profile_kind is not None and profile_kind not in PROFILE_KINDS:
-        raise ValueError(f"Unknown edge profile: {profile_kind}")
-    validate_parabolic_intensity(parabolic_intensity)
-    validate_parabolic_apex(parabolic_apex)
-    if parabolic and profile_kind is not None:
-        raise ValueError("Choose only one P3 edge profile")
-    validate_color_priority(color_priority)
+    _validate_generate_p3_options(
+        min_edge,
+        target_radius,
+        ngen,
+        seed_kind,
+        rotation_deg,
+        parabolic,
+        profile_kind,
+        parabolic_intensity,
+        parabolic_apex,
+        sun_coloring,
+        orientation_coloring,
+        vertex_coloring,
+        color_priority,
+    )
 
     def polygons_for(tiles: list[_Rhomb], edge: float, rotation: complex) -> list[Polygon]:
-        if profile_kind is not None:
-            return _profiled_polygons(tiles, edge, rotation, profile_kind, parabolic_intensity, parabolic_apex)
-        return _parabolic_polygons(tiles, edge, rotation) if parabolic else _polygons(tiles, edge, rotation)
+        return _build_p3_polygons(
+            tiles,
+            edge,
+            rotation,
+            parabolic=parabolic,
+            profile_kind=profile_kind,
+            parabolic_intensity=parabolic_intensity,
+            parabolic_apex=parabolic_apex,
+        )
+
     request = PenroseRequest(min_edge, target_radius, ngen, seed_kind, rotation_deg)
     if not (sun_coloring or orientation_coloring or vertex_coloring):
         return generate_half_tile_patch(
@@ -327,31 +449,13 @@ def generate_p3(
         polygons_for,
         lambda tile: tile.kind,
     )
-    tiles = _seed(seed_kind)
-    for _ in range(generations):
-        tiles = _inflate(tiles)
-    if len(tiles) != len(generated):
-        raise ValueError("P3 sun-color classification did not match generated tile count")
-    white_suns, black_suns = _sun_centers(tiles) if sun_coloring else (set(), set())
-    valences = _vertex_valences(tiles) if vertex_coloring else {}
-    labeled: list[tuple[str, Polygon]] = []
-    for tile, (_, polygon) in zip(tiles, generated):
-        on_white = tile.kind == "p3_thick" and _point_key(tile.white) in white_suns
-        on_black = tile.kind == "p3_thick" and _point_key(tile.black) in black_suns
-        if on_white and on_black:
-            raise ValueError("P3 sun-color classification is ambiguous for a thick rhomb")
-        matches: dict[str, str] = {}
-        if on_white or on_black:
-            matches["sun"] = "p3_thick_sun_white" if on_white else "p3_thick_sun_black"
-        if orientation_coloring:
-            matches["orientation"] = f"{tile.kind}_orientation_{_orientation(tile)}"
-        if vertex_coloring:
-            counts = [valences[_point_key(p)] for p in tile.vertices() if _point_key(p) in valences]
-            if counts:
-                highest = max(counts)
-                if highest not in range(3, 8):
-                    raise ValueError(f"Unsupported P3 vertex valence: {highest}")
-                matches["vertex"] = f"{tile.kind}_vertex_{highest}"
-        color_kind = next((matches[rule] for rule in color_priority if rule in matches), tile.kind)
-        labeled.append((color_kind, polygon))
+    labeled = _apply_optional_coloring(
+        generated,
+        seed_kind,
+        generations,
+        sun_coloring=sun_coloring,
+        orientation_coloring=orientation_coloring,
+        vertex_coloring=vertex_coloring,
+        color_priority=color_priority,
+    )
     return labeled, edge, generations
