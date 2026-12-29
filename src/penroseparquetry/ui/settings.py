@@ -66,50 +66,70 @@ def settings_from_spec(spec: LayoutSpec, values: dict[str, Any]) -> dict[str, An
     }
 
 
+def _parse_text_settings(data: dict[str, Any], values: dict[str, Any]) -> None:
+    for key in ("shape", "units", "seed", "tiling_family", "edge_profile", "p1_profile_kind", "p3_color_priority", *COLOR_KEYS):
+        value = data[key]
+        if not isinstance(value, str):
+            raise ValueError(f"{key} must be text")
+        values[key] = _normalize_color(value) if key in COLOR_KEYS else value
+
+
+def _parse_boolean_settings(data: dict[str, Any], values: dict[str, Any]) -> None:
+    for key in ("p3_sun_highlight", "p3_orientation_highlight", "p3_vertex_highlight",
+                "p3_parabolic", "p1_profiled"):
+        if not isinstance(data[key], bool):
+            raise ValueError(f"{key} must be true or false")
+        values[key] = data[key]
+
+
+def _parse_numeric_settings(data: dict[str, Any], values: dict[str, Any]) -> None:
+    for key in ("width", "height", "bleed", "rotate", "parabolic_intensity", "parabolic_apex"):
+        if isinstance(data[key], bool):
+            raise ValueError(f"{key} must be a number")
+        values[key] = float(data[key])
+    edge = data["min_tile_edge"]
+    if isinstance(edge, bool):
+        raise ValueError("Minimum tile edge must be a number")
+    values["min_tile_edge"] = None if edge is None else float(edge)
+    ngen = data["ngen"]
+    if isinstance(ngen, bool) or not isinstance(ngen, int):
+        raise ValueError("Generations must be a non-negative integer")
+    values["ngen"] = ngen
+
+
+def _parse_border(border: object) -> BorderBand:
+    if not isinstance(border, dict) or isinstance(border.get("thickness"), bool):
+        raise ValueError("Invalid border")
+    color = border["color"]
+    if not isinstance(color, str):
+        raise ValueError("Border color must be text")
+    return BorderBand(float(border["thickness"]), _normalize_color(color))
+
+
+def _parse_borders(borders: object) -> list[BorderBand]:
+    if not isinstance(borders, list) or len(borders) > MAX_BORDERS:
+        raise ValueError(f"Supports between 0 and {MAX_BORDERS} border bands")
+    return [_parse_border(border) for border in borders]
+
+
+def _parse_output_folder(folder: object) -> str:
+    if not isinstance(folder, str):
+        raise ValueError("out_dir must be text")
+    if any(character in folder for character in "\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
+        raise ValueError("out_dir cannot contain line breaks")
+    return folder
+
+
 def parse_settings(data: object) -> tuple[dict[str, Any], LayoutSpec]:
     if not isinstance(data, dict):
         raise ValueError("Settings must be an object")
     values = default_settings()
     try:
-        for key in ("shape", "units", "seed", "tiling_family", "edge_profile", "p1_profile_kind", "p3_color_priority", *COLOR_KEYS):
-            value = data[key]
-            if not isinstance(value, str):
-                raise ValueError(f"{key} must be text")
-            values[key] = _normalize_color(value) if key in COLOR_KEYS else value
-        for key in ("p3_sun_highlight", "p3_orientation_highlight", "p3_vertex_highlight",
-                    "p3_parabolic", "p1_profiled"):
-            if not isinstance(data[key], bool):
-                raise ValueError(f"{key} must be true or false")
-            values[key] = data[key]
-        for key in ("width", "height", "bleed", "rotate", "parabolic_intensity", "parabolic_apex"):
-            if isinstance(data[key], bool):
-                raise ValueError(f"{key} must be a number")
-            values[key] = float(data[key])
-        edge = data["min_tile_edge"]
-        if isinstance(edge, bool):
-            raise ValueError("Minimum tile edge must be a number")
-        values["min_tile_edge"] = None if edge is None else float(edge)
-        ngen = data["ngen"]
-        if isinstance(ngen, bool) or not isinstance(ngen, int):
-            raise ValueError("Generations must be a non-negative integer")
-        values["ngen"] = ngen
-        borders = data["borders"]
-        if not isinstance(borders, list) or len(borders) > MAX_BORDERS:
-            raise ValueError(f"Supports between 0 and {MAX_BORDERS} border bands")
-        values["borders"] = []
-        for border in borders:
-            if not isinstance(border, dict) or isinstance(border.get("thickness"), bool):
-                raise ValueError("Invalid border")
-            color = border["color"]
-            if not isinstance(color, str):
-                raise ValueError("Border color must be text")
-            values["borders"].append(BorderBand(float(border["thickness"]), _normalize_color(color)))
-        for key in ("out_dir",):
-            if not isinstance(data[key], str):
-                raise ValueError(f"{key} must be text")
-            if any(character in data[key] for character in "\r\n\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
-                raise ValueError(f"{key} cannot contain line breaks")
-            values[key] = data[key]
+        _parse_text_settings(data, values)
+        _parse_boolean_settings(data, values)
+        _parse_numeric_settings(data, values)
+        values["borders"] = _parse_borders(data["borders"])
+        values["out_dir"] = _parse_output_folder(data["out_dir"])
     except (KeyError, TypeError, OverflowError) as exc:
         raise ValueError("Missing or invalid dashboard setting") from exc
     spec = layout_spec_from_settings(values)

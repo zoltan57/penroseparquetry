@@ -82,6 +82,23 @@ def test_ui_invalid_requests_return_4xx_not_500():
         status, payload = _post(server, "/api/save-svg", {"out_dir": "../outside"})
         assert 400 <= status < 500
         assert "Traceback" not in payload.get("error", "")
+
+        status, bootstrap = _post(server, "/api/bootstrap", {})
+        assert status == 200
+        settings = bootstrap["loaded"]
+        for overrides, message in (
+            ({"shape": 1}, "shape must be text"),
+            ({"thick_color": "invalid"}, "Colors must be six-digit hex values"),
+            ({"p3_sun_highlight": 1}, "p3_sun_highlight must be true or false"),
+            ({"width": True}, "width must be a number"),
+            ({"min_tile_edge": True}, "Minimum tile edge must be a number"),
+            ({"ngen": True}, "Generations must be a non-negative integer"),
+            ({"borders": [{"thickness": True, "color": "#123456"}]}, "Invalid border"),
+            ({"out_dir": "bad\nfolder"}, "out_dir cannot contain line breaks"),
+        ):
+            status, payload = _post(server, "/api/preview", {**settings, **overrides})
+            assert status == 400
+            assert message in payload["error"]
     finally:
         _stop_server(server, thread)
 
